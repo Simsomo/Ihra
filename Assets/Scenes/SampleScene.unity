@@ -1578,11 +1578,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f8e54f57f6b3efc47a8e4025fd07c387, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  carRigidbody: {fileID: 117732487}
-  speedText: {fileID: 1427439469}
-  rpmText: {fileID: 1411627888}
-  gearText: {fileID: 161169698}
-  carPhysicsScript: {fileID: 117732482}
 --- !u!114 &1810729403
 MonoBehaviour:
   m_ObjectHideFlags: 0
