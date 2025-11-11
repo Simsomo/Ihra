@@ -28,7 +28,7 @@ public class CarPhysics : MonoBehaviour
     public float carMass = 400f;
     public float inputSteer;
     public float inputAccel;
-    public float inputBrake; // For handbrake and brake input
+    public float inputHandbrake;
 
     private Rigidbody rb;
 
@@ -39,12 +39,22 @@ public class CarPhysics : MonoBehaviour
     public float shiftDownRPM = 2000f;
     private float engineRPM = 0f;
 
-    // Handbrake & reverse variables
-    private float brakeHoldTime = 0f;
-    public float reverseDelay = 2f; // seconds to hold brake before reversing
-    private bool isReversing = false;
+    public float wheelbase = 2.5f;
+    public float trackWidth = 1.5f;
 
-    public float steeringTorqueMultiplier = 150f;
+    [Header("Handbrake Settings")]
+    public float handbrakeGripReduction = 0.3f;
+    public float handbrakeBrakingForce = 3000f;
+    public float handbrakeSlideAssist = 800f; // Changed from multiplier to direct force value
+
+    [Header("Direction Change Settings")]
+    public float gearShiftDelay = 0.5f;
+    public float minSpeedForDirectionChange = 0.5f;
+
+    private float gearShiftTimer = 0f;
+    private bool isShifting = false;
+    private int previousGearDirection = 1;
+    private float actualAccelInput = 0f;
 
     void Start()
     {
@@ -73,59 +83,91 @@ public class CarPhysics : MonoBehaviour
     {
         inputSteer = Input.GetAxis("Horizontal");
         inputAccel = Input.GetAxis("Vertical");
+        inputHandbrake = Input.GetButton("Jump") ? 1f : 0f;
 
-        // Use "Jump" as Handbrake/Brake input example (space key)
-        inputBrake = Input.GetButton("Jump") ? 1f : 0f;
+        HandleGearShifting();
+    }
 
-        // Update brake hold timer
-        if (inputBrake > 0.1f)
-            brakeHoldTime += Time.deltaTime;
-        else
+    void HandleGearShifting()
+    {
+        int desiredGearDirection = 0;
+        if (inputAccel > 0.1f)
+            desiredGearDirection = 1;
+        else if (inputAccel < -0.1f)
+            desiredGearDirection = -1;
+
+        if (desiredGearDirection != 0 && desiredGearDirection != previousGearDirection && !isShifting)
         {
-            brakeHoldTime = 0f;
-            isReversing = false;
-            if (currentGear != 1)
-                currentGear = 1;
+            if (rb.velocity.magnitude < minSpeedForDirectionChange)
+            {
+                isShifting = true;
+                gearShiftTimer = 0f;
+                actualAccelInput = 0f;
+            }
+            else
+            {
+                actualAccelInput = 0f;
+            }
+        }
+        else if (desiredGearDirection == previousGearDirection || desiredGearDirection == 0)
+        {
+            if (!isShifting)
+                actualAccelInput = inputAccel;
         }
 
-        // Activate reverse if brake held long enough
-        if (brakeHoldTime >= reverseDelay)
-            isReversing = true;
+        if (isShifting)
+        {
+            gearShiftTimer += Time.deltaTime;
+            actualAccelInput = 0f;
+
+            if (gearShiftTimer >= gearShiftDelay)
+            {
+                isShifting = false;
+                previousGearDirection = desiredGearDirection;
+                actualAccelInput = inputAccel;
+            }
+        }
+
+        if (desiredGearDirection != 0 && !isShifting)
+            previousGearDirection = desiredGearDirection;
     }
 
     void FixedUpdate()
     {
         float avgWheelRpm = 0f;
+        float frontSteerAngle = 0f;
 
         for (int i = 0; i < wheels.Length; i++)
         {
             WheelProperties w = wheels[i];
 
-            Vector3 steerDir = transform.forward;
+            Vector3 wheelForceDir = transform.forward;
 
-            // STEERING: front wheels only (index 0 & 1)
-            if (i == 0 || i == 1)
+            if (i == 0 || i == 1) // Front wheels
             {
-                float targetAngle = w.turnAngle * inputSteer;
-                steerDir = Quaternion.Euler(0, targetAngle, 0) * transform.forward;
-                w.wheelVisual.localRotation = Quaternion.Lerp(w.wheelVisual.localRotation,
-                    Quaternion.Euler(0, targetAngle, 0), Time.fixedDeltaTime * 8f);
-            }
-            else
-            {
-                steerDir = transform.forward;
+                frontSteerAngle = w.turnAngle * inputSteer;
+                wheelForceDir = Quaternion.Euler(0, frontSteerAngle, 0) * transform.forward;
+
+                if (w.wheelVisual != null)
+                {
+                    w.wheelVisual.localRotation = Quaternion.Lerp(w.wheelVisual.localRotation,
+                        Quaternion.Euler(0, frontSteerAngle, 0), Time.fixedDeltaTime * 8f);
+                }
             }
 
             RaycastHit hit;
             Vector3 worldWheelPos = transform.TransformPoint(w.localPosition);
+
             if (Physics.Raycast(worldWheelPos, -transform.up, out hit, w.wheelRadius + 0.3f))
             {
+                // === SUSPENSION ===
                 float suspensionLength = hit.distance - w.wheelRadius;
                 float suspensionForce = (w.suspensionStiffness * (0.2f - suspensionLength))
                     - (w.suspensionDamping * ((suspensionLength - w.lastSuspensionLength) / Time.fixedDeltaTime));
                 rb.AddForceAtPosition(transform.up * suspensionForce, hit.point);
                 w.lastSuspensionLength = suspensionLength;
 
+                // === LATERAL GRIP ===
                 Vector3 wheelVelo = rb.GetPointVelocity(hit.point);
                 Vector3 lateralVelo = Vector3.Project(wheelVelo, transform.right);
 
@@ -136,31 +178,48 @@ public class CarPhysics : MonoBehaviour
                 else
                     gripForce = -lateralVelo.magnitude * (w.maxGrip * 3f);
 
-                // Apply stronger lateral force if handbrake is pressed to simulate skidding
-                if (inputBrake > 0.1f)
+                // Handbrake affects rear wheels only
+                bool handbrakeActive = (inputHandbrake > 0.1f && (i == 2 || i == 3));
+                if (handbrakeActive)
                 {
-                    gripForce *= 2f; // increase lateral grip force for skidding/sliding
+                    gripForce *= handbrakeGripReduction;
                 }
 
                 rb.AddForceAtPosition(transform.right * gripForce, hit.point);
 
-                float wheelAngularVel = Vector3.Project(wheelVelo, steerDir).magnitude / w.circumference * 60f;
+                // === HANDBRAKE SLIDE ASSIST (applied to rear wheels only) ===
+                if (handbrakeActive && Mathf.Abs(inputSteer) > 0.1f)
+                {
+                    // Get the current lateral velocity direction
+                    Vector3 lateralDir = Vector3.Project(wheelVelo, transform.right).normalized;
+
+                    // Determine which direction the rear should slide based on steering
+                    // If steering left (negative), rear should slide right (positive)
+                    // If steering right (positive), rear should slide left (negative)
+                    float slideDirection = -Mathf.Sign(inputSteer);
+
+                    // Only apply assist if we're not already sliding in that direction
+                    float currentSlideDir = Vector3.Dot(lateralDir, transform.right);
+
+                    // Apply sideways force to help initiate the slide
+                    rb.AddForceAtPosition(transform.right * slideDirection * handbrakeSlideAssist, hit.point);
+                }
+
+                // === RPM CALCULATION ===
+                float wheelAngularVel = Vector3.Project(wheelVelo, wheelForceDir).magnitude / w.circumference * 60f;
                 avgWheelRpm += wheelAngularVel;
 
                 engineRPM = wheelAngularVel * gearRatios[currentGear];
-                if (!isReversing)
+
+                if (currentGear > 0 && !isShifting)
                 {
                     if (engineRPM > shiftUpRPM && currentGear < maxGear)
                         currentGear++;
                     else if (engineRPM < shiftDownRPM && currentGear > 1)
                         currentGear--;
                 }
-                else
-                {
-                    // Force first gear (reverse)
-                    currentGear = 0;
-                }
 
+                // === DRIVE TYPE CHECK ===
                 bool isDriven = false;
                 if (driveType == DriveType.AWD)
                     isDriven = true;
@@ -169,29 +228,60 @@ public class CarPhysics : MonoBehaviour
                 else if (driveType == DriveType.RWD && (i == 2 || i == 3))
                     isDriven = true;
 
-                float torqueDirection = (isReversing) ? -1f : 1f;
+                // === ENGINE FORCE ===
                 float engineForce = 0f;
-                if (isDriven)
-                    engineForce = w.maxTorque * inputAccel * torqueDirection * (isReversing ? 1f : gearRatios[currentGear]) / w.wheelRadius;
 
-                rb.AddForceAtPosition(steerDir * engineForce, hit.point);
+                if (isDriven && !handbrakeActive && !isShifting)
+                {
+                    engineForce = w.maxTorque * actualAccelInput * gearRatios[currentGear] / w.wheelRadius;
 
-                float rollFrictionForce = -Vector3.Project(wheelVelo, steerDir).magnitude * w.rollingFriction;
+                    if (driveType == DriveType.RWD && Mathf.Abs(inputSteer) > 0.01f)
+                    {
+                        float turnRadius = wheelbase / Mathf.Tan(Mathf.Abs(frontSteerAngle) * Mathf.Deg2Rad);
+                        bool isLeftWheel = (i == 2);
+                        float innerWheelRadius = turnRadius - (trackWidth / 2f);
+                        float outerWheelRadius = turnRadius + (trackWidth / 2f);
+
+                        if ((inputSteer > 0 && isLeftWheel) || (inputSteer < 0 && !isLeftWheel))
+                            engineForce *= innerWheelRadius / turnRadius;
+                        else
+                            engineForce *= outerWheelRadius / turnRadius;
+                    }
+                }
+
+                rb.AddForceAtPosition(wheelForceDir * engineForce, hit.point);
+
+                // === HANDBRAKE BRAKING ===
+                if (handbrakeActive)
+                {
+                    Vector3 forwardVelo = Vector3.Project(wheelVelo, wheelForceDir);
+                    rb.AddForceAtPosition(-forwardVelo.normalized * handbrakeBrakingForce * Time.fixedDeltaTime, hit.point);
+                }
+
+                // === ROLLING FRICTION ===
+                float rollFrictionForce = -Vector3.Project(wheelVelo, wheelForceDir).magnitude * w.rollingFriction;
                 if (rb.velocity.magnitude < 0.5f)
                     rollFrictionForce *= 4f;
-                rb.AddForceAtPosition(steerDir * rollFrictionForce, hit.point);
+                rb.AddForceAtPosition(wheelForceDir * rollFrictionForce, hit.point);
             }
         }
+
         avgWheelRpm /= wheels.Length;
         engineRPM = avgWheelRpm * gearRatios[Mathf.Clamp(currentGear, 1, maxGear)];
-
-        // Steering rotation
-        float steerTorque = inputSteer * steeringTorqueMultiplier;
-        rb.AddTorque(transform.up * steerTorque);
     }
 
     public float GetEngineRPM()
     {
         return engineRPM;
+    }
+
+    public bool IsShifting()
+    {
+        return isShifting;
+    }
+
+    public float GetShiftProgress()
+    {
+        return isShifting ? (gearShiftTimer / gearShiftDelay) : 1f;
     }
 }
