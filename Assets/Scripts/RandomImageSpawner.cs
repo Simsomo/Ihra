@@ -1,118 +1,71 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.EventSystems;
 
 public class RandomImageSpawner : MonoBehaviour
 {
-    [SerializeField] private Sprite[] imageSprites;
-    [SerializeField] private GameObject imagePrefab;
-    [SerializeField] private Canvas canvas;
-    [SerializeField] private float minSpawnTime = 2f;
-    [SerializeField] private float maxSpawnTime = 5f;
-    [SerializeField] private float moveSpeed = 500f; // Pixels per second
+    [Header("Prefab & UI parent")]
+    public GameObject smallPhonePrefab;  // Profil_specf prefab
+    public Transform parentForUI;        // Canvas or other UI parent
 
-    private void Start()
+    [Header("Objects to open")]
+    public GameObject bigPhone;          // First object to show
+    public GameObject secondObject;      // Second object to show
+
+    [Header("Random spawn time (seconds)")]
+    public float minDelay = 2f;
+    public float maxDelay = 5f;
+
+    [Header("Fade settings")]
+    public float fadeDuration = 1f;
+
+    void Start()
     {
-        if (imagePrefab == null)
-        {
-            Debug.LogError("Image Prefab is not assigned!");
-            return;
-        }
-        if (canvas == null)
-        {
-            Debug.LogError("Canvas is not assigned!");
-            return;
-        }
-        if (imageSprites == null || imageSprites.Length == 0)
-        {
-            Debug.LogError("No sprites assigned!");
-            return;
-        }
+        if (bigPhone != null) bigPhone.SetActive(false);
+        if (secondObject != null) secondObject.SetActive(false);
 
-        StartCoroutine(SpawnRandomImages());
+        StartCoroutine(SpawnPhoneAfterRandomTime());
     }
 
-    private IEnumerator SpawnRandomImages()
+    System.Collections.IEnumerator SpawnPhoneAfterRandomTime()
     {
-        while (true)
-        {
-            float waitTime = Random.Range(minSpawnTime, maxSpawnTime);
-            yield return new WaitForSeconds(waitTime);
+        float delay = Random.Range(minDelay, maxDelay);
+        yield return new WaitForSeconds(delay);
 
-            SpawnImage();
+        GameObject instance = Instantiate(smallPhonePrefab, parentForUI);
+
+        // Fade in via CanvasGroup
+        CanvasGroup cg = instance.GetComponent<CanvasGroup>();
+        if (cg != null)
+        {
+            cg.alpha = 0f;
+            StartCoroutine(FadeIn(cg));
+        }
+
+        // Make it work as a button
+        Button btn = instance.GetComponentInChildren<Button>();
+        if (btn != null)
+        {
+            btn.onClick.RemoveAllListeners();
+            btn.onClick.AddListener(() =>
+            {
+                if (bigPhone != null) bigPhone.SetActive(true);
+                if (secondObject != null) secondObject.SetActive(true);
+
+                // Optional: remove the small phone after pressing
+                Destroy(instance);
+            });
         }
     }
 
-    private void SpawnImage()
+    System.Collections.IEnumerator FadeIn(CanvasGroup cg)
     {
-        if (imagePrefab == null || canvas == null) return;
-
-        GameObject newImage = Instantiate(imagePrefab, canvas.transform);
-
-        Image imageComponent = newImage.GetComponent<Image>();
-        if (imageComponent != null && imageSprites.Length > 0)
+        float t = 0f;
+        while (t < fadeDuration)
         {
-            int randomIndex = Random.Range(0, imageSprites.Length);
-            imageComponent.sprite = imageSprites[randomIndex];
+            t += Time.deltaTime;
+            cg.alpha = Mathf.Clamp01(t / fadeDuration);
+            yield return null;
         }
-
-        RectTransform rectTransform = newImage.GetComponent<RectTransform>();
-        if (rectTransform != null)
-        {
-            // Get canvas height
-            RectTransform canvasRect = canvas.GetComponent<RectTransform>();
-            float canvasHeight = canvasRect.rect.height;
-
-            // Start position: bottom of screen
-            Vector2 startPosition = new Vector2(0, -canvasHeight / 2f - 100f);
-            rectTransform.anchoredPosition = startPosition;
-
-            // Add animation component
-            ImageMover mover = newImage.AddComponent<ImageMover>();
-            mover.Initialize(Vector2.zero, moveSpeed); // Move to center (0, 0)
-        }
-
-        newImage.AddComponent<ClickableImage>();
-    }
-}
-
-public class ImageMover : MonoBehaviour
-{
-    private Vector2 targetPosition;
-    private float speed;
-    private RectTransform rectTransform;
-    private bool hasReachedTarget = false;
-
-    public void Initialize(Vector2 target, float moveSpeed)
-    {
-        targetPosition = target;
-        speed = moveSpeed;
-        rectTransform = GetComponent<RectTransform>();
-    }
-
-    private void Update()
-    {
-        if (hasReachedTarget || rectTransform == null) return;
-
-        // Move towards target
-        Vector2 currentPosition = rectTransform.anchoredPosition;
-        Vector2 newPosition = Vector2.MoveTowards(currentPosition, targetPosition, speed * Time.deltaTime);
-        rectTransform.anchoredPosition = newPosition;
-
-        // Check if reached center
-        if (Vector2.Distance(newPosition, targetPosition) < 0.1f)
-        {
-            rectTransform.anchoredPosition = targetPosition;
-            hasReachedTarget = true;
-        }
-    }
-}
-
-public class ClickableImage : MonoBehaviour, IPointerClickHandler
-{
-    public void OnPointerClick(PointerEventData eventData)
-    {
-        Destroy(gameObject);
+        cg.alpha = 1f;
     }
 }
