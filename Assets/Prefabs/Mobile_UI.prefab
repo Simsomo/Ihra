@@ -150,81 +150,6 @@ MonoBehaviour:
   m_FillOrigin: 0
   m_UseSpriteMesh: 0
   m_PixelsPerUnitMultiplier: 1
---- !u!1 &2455989061309102119
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 7052207572298587786}
-  - component: {fileID: 3808076075820287103}
-  - component: {fileID: 4785516706907246046}
-  m_Layer: 5
-  m_Name: mobile_small
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!224 &7052207572298587786
-RectTransform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2455989061309102119}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 3726916268836073269}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0}
-  m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -60, y: 77}
-  m_SizeDelta: {x: 61, y: 105}
-  m_Pivot: {x: 0.5, y: 0.5}
---- !u!222 &3808076075820287103
-CanvasRenderer:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2455989061309102119}
-  m_CullTransparentMesh: 1
---- !u!114 &4785516706907246046
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2455989061309102119}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
-  m_RaycastTarget: 1
-  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
-  m_Maskable: 1
-  m_OnCullStateChanged:
-    m_PersistentCalls:
-      m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: c05bcd2d365a36d479de3a28049b014c, type: 3}
-  m_Type: 0
-  m_PreserveAspect: 0
-  m_FillCenter: 1
-  m_FillMethod: 4
-  m_FillAmount: 1
-  m_FillClockwise: 1
-  m_FillOrigin: 0
-  m_UseSpriteMesh: 0
-  m_PixelsPerUnitMultiplier: 1
 --- !u!1 &3050798457745397546
 GameObject:
   m_ObjectHideFlags: 0
@@ -409,7 +334,7 @@ GameObject:
   - component: {fileID: 5538366497972968873}
   m_Layer: 5
   m_Name: Bye
-  m_TagString: Untagged
+  m_TagString: CloseButton
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
@@ -528,6 +453,7 @@ GameObject:
   - component: {fileID: 1481906297642507597}
   - component: {fileID: 7782167491565959895}
   - component: {fileID: 553034794591878330}
+  - component: {fileID: 8727082894146728498}
   m_Layer: 5
   m_Name: Mobile_UI
   m_TagString: Untagged
@@ -547,7 +473,6 @@ RectTransform:
   m_LocalScale: {x: 0, y: 0, z: 0}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 7052207572298587786}
   - {fileID: 4894055659510767384}
   - {fileID: 40224644560687389}
   m_Father: {fileID: 0}
@@ -620,6 +545,20 @@ MonoBehaviour:
   m_BlockingMask:
     serializedVersion: 2
     m_Bits: 4294967295
+--- !u!114 &8727082894146728498
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5313494334109825736}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4f63164eba2f15c48a944bdd36f6b191, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  yesButtonName: Ano_Button
+  noButtonName: Nie_Button
 --- !u!1 &7791680068024674499
 GameObject:
   m_ObjectHideFlags: 0
@@ -961,6 +900,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 2228685665099028524, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: AcceptButton
+      objectReference: {fileID: 0}
     - target: {fileID: 2757017266381857997, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -977,6 +920,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3271188021050999886, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: DeclineButton
+      objectReference: {fileID: 0}
     - target: {fileID: 5113494883944632438, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_AnchorMax.y
       value: 0
@@ -992,6 +939,14 @@ PrefabInstance:
     - target: {fileID: 5113494883944632438, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5269259729440251806, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: DeclineButton
+      objectReference: {fileID: 0}
+    - target: {fileID: 5886875597377543825, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: AcceptButton
       objectReference: {fileID: 0}
     - target: {fileID: 6740755082217655034, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_PresetInfoIsWorld
@@ -1016,6 +971,14 @@ PrefabInstance:
     - target: {fileID: 7725884969436440978, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_AnchoredPosition.y
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 7894490124213819733, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: DeclineButton
+      objectReference: {fileID: 0}
+    - target: {fileID: 7979782686426513095, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
+      propertyPath: m_TagString
+      value: AcceptButton
       objectReference: {fileID: 0}
     - target: {fileID: 8738451541271594311, guid: 83a3cfb08f04d974880c8cdbc7e40a42, type: 3}
       propertyPath: m_AnchorMax.y
