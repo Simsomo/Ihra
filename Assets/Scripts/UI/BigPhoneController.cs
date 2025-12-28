@@ -50,13 +50,26 @@ public class BigPhoneController : MonoBehaviour
 
     public void OnYesClicked()
     {
-        Debug.Log("YES clicked! (Accept logic)");
+        Debug.Log("YES clicked! Connecting to DeliveryManager...");
+
+        // OPTION A: find DeliveryManager and call StartDeliveryMission
+        DeliveryManager deliveryManager = FindObjectOfType<DeliveryManager>();
+        if (deliveryManager != null)
+        {
+            deliveryManager.StartDeliveryMission();
+            Debug.Log("Delivery mission started from BigPhone.");
+        }
+        else
+        {
+            Debug.LogWarning("DeliveryManager not found in scene!");
+        }
+
         CloseBigPhone();
     }
 
     public void OnNoClicked()
     {
-        Debug.Log("NO clicked! (Decline logic)");
+        Debug.Log("NO clicked! (Decline - just closing)");
         CloseBigPhone();
     }
 

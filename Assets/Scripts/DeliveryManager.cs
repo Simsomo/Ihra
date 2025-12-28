@@ -3,12 +3,12 @@ using UnityEngine;
 public class DeliveryManager : MonoBehaviour
 {
     [Header("Location References")]
-    public Transform shopsParent; // The "Shops" parent GameObject
-    public Transform deliverableHousesParent; // The "Deliverable houses" parent
-    public Transform playerCar; // Your car/player
+    public Transform shopsParent;               // The "Shops" parent GameObject
+    public Transform deliverableHousesParent;   // The "Deliverable houses" parent
+    public Transform playerCar;                // Your car/player
 
     [Header("Line Settings")]
-    public Material lineMaterial; // Material for the line
+    public Material lineMaterial;              // Material for the line
     public Color shopLineColor = Color.yellow;
     public Color houseLineColor = Color.green;
     public float lineWidth = 0.5f;
@@ -48,6 +48,13 @@ public class DeliveryManager : MonoBehaviour
         houseLine.endWidth = lineWidth;
         houseLine.positionCount = 2;
         houseLine.enabled = false;
+    }
+
+    // OPTION A ENTRY: called from BigPhoneController when YES is pressed
+    public void StartDeliveryMission()
+    {
+        Debug.Log("DeliveryManager: StartDeliveryMission called from BigPhone!");
+        StartDelivery();   // Use your existing logic
     }
 
     public void StartDelivery()
