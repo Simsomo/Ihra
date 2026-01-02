@@ -10,25 +10,18 @@ public class CarPhysics : MonoBehaviour
     {
         public GameObject wheelPrefab;
         [HideInInspector] public Transform wheelVisual;
-
         public Transform wheelObject;
         public int wheelState = 1;
         public Vector3 localPosition;
         public float turnAngle = 30f;
-
         [HideInInspector] public float lastSuspensionLength;
         [HideInInspector] public float circumference;
-
         public float maxTorque = 450f;
         public float maxGrip = 10f;
         public float rollingFriction = 1.2f;
         public float suspensionStiffness = 20000f;
         public float suspensionDamping = 500f;
         public float wheelRadius = 0.35f;
-
-        // === SKID TRAIL (added) ===
-        [HideInInspector] public TrailRenderer skidTrail;
-        [HideInInspector] public bool wasSkidding;
     }
 
     public WheelProperties[] wheels = new WheelProperties[4];
@@ -69,11 +62,6 @@ public class CarPhysics : MonoBehaviour
     private int previousGearDirection = 1;
     private float actualAccelInput = 0f;
 
-    [Header("Skidmarks (TrailRenderer)")]
-    public float skidSlipThreshold = 0.30f;   // lateral slip threshold (tune)
-    public float skidMinSpeed = 2.0f;         // don't draw marks when barely moving
-    public float skidGroundOffset = 0.02f;    // lift a tiny bit above ground to avoid z-fighting
-
     void Start()
     {
         rb = GetComponent<Rigidbody>();
@@ -92,22 +80,11 @@ public class CarPhysics : MonoBehaviour
         foreach (WheelProperties w in wheels)
         {
             w.circumference = 2 * Mathf.PI * w.wheelRadius;
-
             if (w.wheelPrefab != null)
             {
                 GameObject instance = Instantiate(w.wheelPrefab, transform);
                 instance.transform.localPosition = w.localPosition;
                 w.wheelVisual = instance.transform;
-
-                // Find trail on the wheel prefab (put it on a child like "SkidTrail")
-                w.skidTrail = instance.GetComponentInChildren<TrailRenderer>(true);
-                w.wasSkidding = false;
-
-                if (w.skidTrail != null)
-                {
-                    w.skidTrail.emitting = false;  // toggle later when sliding
-                    w.skidTrail.Clear();           // start clean
-                }
             }
         }
     }
@@ -203,11 +180,8 @@ public class CarPhysics : MonoBehaviour
 
                 if (w.wheelVisual != null)
                 {
-                    w.wheelVisual.localRotation = Quaternion.Lerp(
-                        w.wheelVisual.localRotation,
-                        Quaternion.Euler(0, frontSteerAngle, 0),
-                        Time.fixedDeltaTime * 8f
-                    );
+                    w.wheelVisual.localRotation = Quaternion.Lerp(w.wheelVisual.localRotation,
+                    Quaternion.Euler(0, frontSteerAngle, 0), Time.fixedDeltaTime * 8f);
                 }
             }
 
@@ -219,14 +193,12 @@ public class CarPhysics : MonoBehaviour
                 // === SUSPENSION ===
                 float suspensionLength = hit.distance - w.wheelRadius;
                 float suspensionForce = (w.suspensionStiffness * (0.2f - suspensionLength))
-                    - (w.suspensionDamping * ((suspensionLength - w.lastSuspensionLength) / Time.fixedDeltaTime));
+                - (w.suspensionDamping * ((suspensionLength - w.lastSuspensionLength) / Time.fixedDeltaTime));
                 rb.AddForceAtPosition(transform.up * suspensionForce, hit.point);
                 w.lastSuspensionLength = suspensionLength;
 
-                // Wheel velocity at contact
-                Vector3 wheelVelo = rb.GetPointVelocity(hit.point);
-
                 // === LATERAL GRIP ===
+                Vector3 wheelVelo = rb.GetPointVelocity(hit.point);
                 Vector3 lateralVelo = Vector3.Project(wheelVelo, transform.right);
 
                 float slipThreshold = 0.3f;
@@ -312,13 +284,13 @@ public class CarPhysics : MonoBehaviour
                 // DURING SHIFTING: ZERO ENGINE FORCE (realistic torque cut)
                 else if (isShifting)
                 {
-                    engineForce = 0f;  // Complete power cut during shifts
+                    engineForce = 0f; // Complete power cut during shifts
                 }
 
                 rb.AddForceAtPosition(wheelForceDir * engineForce, hit.point);
 
                 // === HANDBRAKE BRAKING ===
-                if (handbrakeActive && forwardVelo.sqrMagnitude > 0.0001f)
+                if (handbrakeActive)
                 {
                     rb.AddForceAtPosition(-forwardVelo.normalized * handbrakeBrakingForce * Time.fixedDeltaTime, hit.point);
                 }
@@ -328,54 +300,33 @@ public class CarPhysics : MonoBehaviour
                 if (rb.velocity.magnitude < 0.5f)
                     rollFrictionForce *= 4f;
                 rb.AddForceAtPosition(wheelForceDir * rollFrictionForce, hit.point);
-
-                // === SKIDMARKS (TrailRenderer) ===
-                float lateralSlip = lateralVelo.magnitude;
-                float speed = rb.velocity.magnitude;
-
-                bool shouldSkid =
-                    speed > skidMinSpeed &&
-                    (lateralSlip > skidSlipThreshold || handbrakeActive);
-
-                if (w.skidTrail != null)
-                {
-                    // keep the trail emitter on the ground
-                    w.skidTrail.transform.position = hit.point + hit.normal * skidGroundOffset;
-
-                    if (shouldSkid && !w.wasSkidding)
-                    {
-                        w.skidTrail.Clear();        // restart from current point [web:31]
-                        w.skidTrail.emitting = true; // start drawing [web:19]
-                        w.wasSkidding = true;
-                    }
-                    else if (!shouldSkid && w.wasSkidding)
-                    {
-                        w.skidTrail.emitting = false; // stop drawing [web:19]
-                        w.wasSkidding = false;
-                    }
-                    // if state unchanged, do nothing (prevents Clear spam)
-                }
-            }
-            else
-            {
-                // Wheel not grounded -> stop trail emission
-                if (w.skidTrail != null && w.wasSkidding)
-                {
-                    w.skidTrail.emitting = false; // stop drawing [web:19]
-                    w.wasSkidding = false;
-                }
             }
         }
 
         // FINAL ENGINE RPM CALCULATION
         float avgWheelSpeed = totalWheelSpeed / wheels.Length;
         engineRPM = engineStarted ?
-            (avgWheelSpeed / wheels[0].wheelRadius) * gearRatios[Mathf.Clamp(currentGear, 1, maxGear)] * 9.549f :
-            idleRPM;
+        (avgWheelSpeed / wheels[0].wheelRadius) * gearRatios[Mathf.Clamp(currentGear, 1, maxGear)] * 9.549f :
+        idleRPM;
     }
 
-    public float GetEngineRPM() => engineRPM;
-    public bool IsEngineStarted() => engineStarted;
-    public bool IsShifting() => isShifting;
-    public float GetShiftProgress() => isShifting ? (gearShiftTimer / gearShiftDelay) : 1f;
+    public float GetEngineRPM()
+    {
+        return engineRPM;
+    }
+
+    public bool IsEngineStarted()
+    {
+        return engineStarted;
+    }
+
+    public bool IsShifting()
+    {
+        return isShifting;
+    }
+
+    public float GetShiftProgress()
+    {
+        return isShifting ? (gearShiftTimer / gearShiftDelay) : 1f;
+    }
 }
