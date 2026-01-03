@@ -2865,13 +2865,14 @@ MonoBehaviour:
   shopsParent: {fileID: 1830825468}
   deliverableHousesParent: {fileID: 1189283553}
   playerCar: {fileID: 117732486}
-  shopLineMaterial: {fileID: 0}
-  houseLineMaterial: {fileID: 0}
+  shopLineMaterial: {fileID: 2100000, guid: 9cbe00ad6f3c2d1408a850030c856beb, type: 2}
+  houseLineMaterial: {fileID: 2100000, guid: 6319ed3906ea40340ad1dae4294218a5, type: 2}
   shopLineColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   houseLineColor: {r: 0, g: 1, b: 0, a: 1}
   lineWidth: 0.5
-  notificationPanel: {fileID: 0}
-  notificationText: {fileID: 0}
+  telefonPrefab: {fileID: 1232771007}
+  notificationPanel: {fileID: 1909796261}
+  notificationText: {fileID: 1943167188}
   notificationDuration: 2
 --- !u!4 &67944670
 Transform:
@@ -69827,6 +69828,7 @@ MonoBehaviour:
   shopLineColor: {r: 1, g: 0.92156863, b: 0.015686275, a: 1}
   houseLineColor: {r: 0, g: 1, b: 0, a: 1}
   lineWidth: 0.5
+  telefonPrefab: {fileID: 0}
   notificationPanel: {fileID: 1909796261}
   notificationText: {fileID: 1943167188}
   notificationDuration: 2
