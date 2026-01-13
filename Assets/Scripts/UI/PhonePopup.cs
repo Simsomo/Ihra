@@ -3,6 +3,8 @@ using UnityEngine.UI;
 
 public class PhonePopup : MonoBehaviour
 {
+    public static PhonePopup Instance { get; private set; }
+
     [Header("Phones")]
     public RectTransform smallPhoneRect;
     public GameObject bigPhone;
@@ -12,6 +14,22 @@ public class PhonePopup : MonoBehaviour
     public float maxDelay = 15f;
 
     private Canvas canvas;
+
+    void Awake()
+    {
+        // Singleton pattern - ensures only one PhonePopup exists
+        if (Instance == null)
+        {
+            Instance = this;
+            Debug.Log("PhonePopup Instance created");
+        }
+        else
+        {
+            Debug.LogWarning("Duplicate PhonePopup found, destroying this one");
+            Destroy(gameObject);
+            return;
+        }
+    }
 
     void Start()
     {
@@ -42,6 +60,7 @@ public class PhonePopup : MonoBehaviour
 
     public void ScheduleNextPopup()
     {
+        Debug.Log("ScheduleNextPopup CALLED");
         CancelInvoke(nameof(ShowSmallPhone));
         float delay = Random.Range(minDelay, maxDelay);
         Invoke(nameof(ShowSmallPhone), delay);
@@ -50,18 +69,19 @@ public class PhonePopup : MonoBehaviour
 
     void ShowSmallPhone()
     {
+        Debug.Log("ShowSmallPhone INVOKED");
+
         if (smallPhoneRect == null)
         {
             Debug.LogError("Cannot show small phone - smallPhoneRect is NULL!");
             return;
         }
 
-        // Fixed position (you had same value for min and max)
-        Vector2 randomPos = new Vector2(551f, -129f);
-        smallPhoneRect.anchoredPosition = randomPos;
+        Vector2 pos = new Vector2(551f, -129f);
+        smallPhoneRect.anchoredPosition = pos;
         smallPhoneRect.gameObject.SetActive(true);
 
-        Debug.Log("=== SMALL PHONE SHOWN at: " + randomPos + " ===");
+        Debug.Log("=== SMALL PHONE SHOWN at: " + pos + " ===");
     }
 
     public void OnSmallPhoneClicked()
