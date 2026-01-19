@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public class CarPhysics : MonoBehaviour
 {
@@ -91,12 +91,26 @@ public class CarPhysics : MonoBehaviour
 
     void Update()
     {
+        HandleQuit(); // Escape -> quit [web:99][web:103]
+
         inputSteer = Input.GetAxis("Horizontal");
         inputAccel = Input.GetAxis("Vertical");
         inputHandbrake = Input.GetButton("Jump") ? 1f : 0f;
 
         HandleEngineStartup();
         HandleGearShifting();
+    }
+
+    void HandleQuit()
+    {
+        if (Input.GetKeyDown(KeyCode.Escape)) // [web:99]
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false; // exits Play Mode [web:103]
+#else
+            Application.Quit(); // quits built game [web:99]
+#endif
+        }
     }
 
     void HandleEngineStartup()

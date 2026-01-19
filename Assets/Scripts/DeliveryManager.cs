@@ -1,5 +1,6 @@
-﻿using UnityEngine;
-using UnityEngine.UI;
+﻿using System;
+using System.Collections;
+using UnityEngine;
 using TMPro;
 
 public class DeliveryManager : MonoBehaviour
@@ -16,138 +17,156 @@ public class DeliveryManager : MonoBehaviour
     public Color houseLineColor = Color.green;
     public float lineWidth = 0.5f;
 
-    [Header("Phone System")]
-    public GameObject telefonPrefab;  // ← DRAG "Telefon prefab" HERE
-
     [Header("Notification UI")]
     public GameObject notificationPanel;
     public TextMeshProUGUI notificationText;
     public float notificationDuration = 2f;
 
-    private float reachDistanceThreshold = 20f;
+    [Header("Finish Screen (Scene Reference)")]
+    public FinishScreenAnimator finishScreen;
+
+    [Header("Money Formula Inputs")]
+    public float baseZ = 20f;   // z
+    public float bonusB = 1.2f; // b
+
+    [Header("After Finish -> Phone")]
+    public float phoneDelayAfterFinishScreen = 2.5f; // "not right away"
+
+    private float missionStartTime;
+    private Vector3 shopPickupPos;
 
     private GameObject currentShop;
     private GameObject currentHouse;
     private LineRenderer shopLine;
     private LineRenderer houseLine;
-    private bool isAtShop = false;
-    private bool missionActive = false;
+    private bool isAtShop;
+    private bool missionActive;
+
+    private Coroutine phoneRoutine;
 
     void Start()
     {
-        reachDistanceThreshold = 20f;
         CreateLineRenderers();
 
-        if (notificationPanel != null)
-            notificationPanel.SetActive(false);
+        if (finishScreen == null)
+        {
+            Debug.LogError("FinishScreenAnimator reference not assigned in DeliveryManager");
+        }
+        else
+        {
+            finishScreen.OnHidden -= HandleFinishHidden;
+            finishScreen.OnHidden += HandleFinishHidden;
+        }
 
-        Debug.Log("=== DeliveryManager Started ===");
+        if (notificationPanel)
+            notificationPanel.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        if (finishScreen != null)
+            finishScreen.OnHidden -= HandleFinishHidden;
     }
 
     void CreateLineRenderers()
     {
-        GameObject shopLineObj = new GameObject("ShopLine");
-        shopLine = shopLineObj.AddComponent<LineRenderer>();
+        shopLine = CreateLine("ShopLine", shopLineMaterial, shopLineColor);
+        houseLine = CreateLine("HouseLine", houseLineMaterial, houseLineColor);
+    }
 
-        if (shopLineMaterial != null)
-            shopLine.material = shopLineMaterial;
-        else
-            shopLine.material = new Material(Shader.Find("Sprites/Default"));
+    LineRenderer CreateLine(string name, Material mat, Color col)
+    {
+        GameObject obj = new GameObject(name);
+        obj.transform.SetParent(transform);
 
-        shopLine.startColor = shopLineColor;
-        shopLine.endColor = shopLineColor;
-        shopLine.startWidth = lineWidth;
-        shopLine.endWidth = lineWidth;
-        shopLine.positionCount = 2;
-        shopLine.enabled = false;
+        LineRenderer lr = obj.AddComponent<LineRenderer>();
+        lr.material = mat ? mat : new Material(Shader.Find("Sprites/Default"));
+        lr.startWidth = lr.endWidth = lineWidth;
+        lr.positionCount = 2;
+        lr.enabled = false;
+        lr.useWorldSpace = true;
 
-        GameObject houseLineObj = new GameObject("HouseLine");
-        houseLine = houseLineObj.AddComponent<LineRenderer>();
+        lr.colorGradient = new Gradient
+        {
+            colorKeys = new[]
+            {
+                new GradientColorKey(col, 0),
+                new GradientColorKey(col, 1)
+            }
+        };
 
-        if (houseLineMaterial != null)
-            houseLine.material = houseLineMaterial;
-        else
-            houseLine.material = new Material(Shader.Find("Sprites/Default"));
-
-        houseLine.startColor = houseLineColor;
-        houseLine.endColor = houseLineColor;
-        houseLine.startWidth = lineWidth;
-        houseLine.endWidth = lineWidth;
-        houseLine.positionCount = 2;
-        houseLine.enabled = false;
+        return lr;
     }
 
     public void StartDeliveryMission()
     {
-        Debug.Log("=== STARTING MISSION ===");
+        if (missionActive) return;
+
+        // Player accepted => stop any phone scheduling and hide phones
+        if (PhonePopup.Instance != null)
+            PhonePopup.Instance.StopAllPopups();
+
+        if (phoneRoutine != null)
+        {
+            StopCoroutine(phoneRoutine);
+            phoneRoutine = null;
+        }
 
         currentShop = GetRandomChild(shopsParent);
         currentHouse = GetRandomChild(deliverableHousesParent);
 
-        if (currentShop != null && currentHouse != null)
+        if (!currentShop || !currentHouse)
         {
-            Debug.Log($"SHOP: {currentShop.name}");
-            Debug.Log($"HOUSE: {currentHouse.name}");
+            Debug.LogError("Mission start failed: shop or house missing");
+            return;
+        }
 
-            shopLine.enabled = true;
-            houseLine.enabled = false;
-            isAtShop = false;
-            missionActive = true;
-        }
-        else
-        {
-            Debug.LogError("Could not find shop or house!");
-        }
+        missionStartTime = Time.time;
+        shopPickupPos = currentShop.transform.position;
+
+        shopLine.enabled = true;
+        houseLine.enabled = false;
+
+        isAtShop = false;
+        missionActive = true;
+
+        Debug.Log("Delivery mission STARTED");
     }
 
     GameObject GetRandomChild(Transform parent)
     {
-        if (parent == null || parent.childCount == 0)
-        {
-            Debug.LogError($"Parent has no children!");
-            return null;
-        }
+        if (parent && parent.childCount > 0)
+            return parent.GetChild(UnityEngine.Random.Range(0, parent.childCount)).gameObject;
 
-        int randomIndex = Random.Range(0, parent.childCount);
-        return parent.GetChild(randomIndex).gameObject;
+        return null;
     }
 
     void Update()
     {
-        if (!missionActive || currentShop == null || currentHouse == null)
+        if (!missionActive || !playerCar)
             return;
 
-        if (!isAtShop && shopLine.enabled)
+        Vector3 carPos = playerCar.position;
+
+        if (!isAtShop)
         {
-            shopLine.SetPosition(0, playerCar.position);
-            shopLine.SetPosition(1, currentShop.transform.position);
-
-            float distanceToShop = Vector3.Distance(playerCar.position, currentShop.transform.position);
-
-            if (distanceToShop < reachDistanceThreshold)
-            {
+            shopLine.SetPositions(new[] { carPos, currentShop.transform.position });
+            if (Vector3.Distance(carPos, currentShop.transform.position) < 15f)
                 OnReachedShop();
-            }
         }
-        else if (isAtShop && houseLine.enabled)
+        else
         {
-            houseLine.SetPosition(0, playerCar.position);
-            houseLine.SetPosition(1, currentHouse.transform.position);
-
-            float distanceToHouse = Vector3.Distance(playerCar.position, currentHouse.transform.position);
-
-            if (distanceToHouse < reachDistanceThreshold)
-            {
+            houseLine.SetPositions(new[] { carPos, currentHouse.transform.position });
+            if (Vector3.Distance(carPos, currentHouse.transform.position) < 15f)
                 OnReachedHouse();
-            }
         }
     }
 
     void OnReachedShop()
     {
-        Debug.Log("Order Collected!");
-        ShowNotification("Order Collected!");
+        Debug.Log("Reached SHOP");
 
+        ShowNotification("Order Collected!");
         shopLine.enabled = false;
         houseLine.enabled = true;
         isAtShop = true;
@@ -155,60 +174,86 @@ public class DeliveryManager : MonoBehaviour
 
     void OnReachedHouse()
     {
-        Debug.Log("Order Delivered!");
-        ShowNotification("Order Delivered!");
+        Debug.Log("Reached HOUSE");
 
+        ShowNotification("Delivery Complete!");
+        shopLine.enabled = false;
         houseLine.enabled = false;
-        currentShop = null;
-        currentHouse = null;
-        isAtShop = false;
-        missionActive = false;
 
-        // DIRECT REFERENCE - No more FindObjectOfType issues!
-        if (telefonPrefab != null)
-        {
-            PhonePopup phonePopup = telefonPrefab.GetComponent<PhonePopup>();
-            if (phonePopup != null)
-            {
-                phonePopup.ScheduleNextPopup();
-                Debug.Log("✓ Scheduled next small phone via Telefon prefab");
-            }
-            else
-            {
-                Debug.LogError("✗ No PhonePopup component on Telefon prefab!");
-            }
-        }
-        else
-        {
-            Debug.LogError("✗ Telefon prefab reference is NULL! Drag it into Inspector.");
-        }
+        float timeSec = Time.time - missionStartTime;
+        float cKm = Vector3.Distance(shopPickupPos, currentHouse.transform.position) / 1000f;
+
+        // Pay money (your formula)
+        float earnedMoney = CalculateMoney(baseZ, bonusB, cKm);
+        if (MoneyManager.Instance != null)
+            MoneyManager.Instance.AddMoney(earnedMoney);
+
+        ShowFinishScreen(timeSec, cKm);
+        ResetMission();
     }
 
-    void ShowNotification(string message)
+    float CalculateMoney(float z, float b, float cKm)
     {
-        if (notificationPanel != null && notificationText != null)
+        float a = z + (z * b) + ((cKm * 0.05f) * b);
+        return (float)Math.Round(a, 2, MidpointRounding.AwayFromZero);
+    }
+
+    void ShowFinishScreen(float timeSec, float distKm)
+    {
+        if (finishScreen == null) return;
+
+        finishScreen.testMissionTimeSec = timeSec;
+        finishScreen.testDistanceKm = distKm;
+        finishScreen.baseZ = baseZ;
+        finishScreen.bonusB = bonusB;
+
+        finishScreen.Play();
+    }
+
+    void HandleFinishHidden()
+    {
+        // After finish screen ends -> wait -> schedule the small phone
+        if (phoneRoutine != null)
+            StopCoroutine(phoneRoutine);
+
+        phoneRoutine = StartCoroutine(DelayThenSchedulePhone());
+    }
+
+    IEnumerator DelayThenSchedulePhone()
+    {
+        yield return new WaitForSeconds(phoneDelayAfterFinishScreen); // delay [web:238]
+
+        if (PhonePopup.Instance != null)
         {
-            notificationText.text = message;
-            notificationPanel.SetActive(true);
-            CancelInvoke(nameof(HideNotification));
-            Invoke(nameof(HideNotification), notificationDuration);
+            // Either fixed delay OR random scheduling:
+            // PhonePopup.Instance.ScheduleNextPopupAfter(2f);
+            PhonePopup.Instance.ScheduleNextPopup();
         }
+
+        phoneRoutine = null;
+    }
+
+    void ResetMission()
+    {
+        currentShop = null;
+        currentHouse = null;
+        missionActive = false;
+        isAtShop = false;
+    }
+
+    void ShowNotification(string msg)
+    {
+        if (!notificationPanel || !notificationText) return;
+
+        notificationText.text = msg;
+        notificationPanel.SetActive(true);
+        CancelInvoke(nameof(HideNotification));
+        Invoke(nameof(HideNotification), notificationDuration);
     }
 
     void HideNotification()
     {
-        if (notificationPanel != null)
+        if (notificationPanel)
             notificationPanel.SetActive(false);
-    }
-
-    public void CancelDelivery()
-    {
-        shopLine.enabled = false;
-        houseLine.enabled = false;
-        currentShop = null;
-        currentHouse = null;
-        isAtShop = false;
-        missionActive = false;
-        HideNotification();
     }
 }
