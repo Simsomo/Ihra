@@ -1,32 +1,48 @@
 using UnityEngine;
+using UnityEngine.AI;
 
 public class CarSpawner : MonoBehaviour
 {
-    public GameObject carPrefab; // Assign your AI car prefab in Inspector
-    public Transform[] spawnPoints; // Assign spawn points transforms
-    public float spawnInterval = 5f; // Time between spawns in seconds
+    [Header("Spawning")]
+    public GameObject[] carPrefabs;
+    public int carsToSpawn = 6;
 
-    private float timer;
+    [Header("Lanes")]
+    public GameObject[] laneRightWaypoints;
+    public GameObject[] laneLeftWaypoints;
 
-    void Update()
+    void Start() => SpawnCars();
+
+    void SpawnCars()
     {
-        timer += Time.deltaTime;
-
-        if (timer >= spawnInterval)
+        if (carPrefabs == null || carPrefabs.Length == 0)
         {
-            SpawnCar();
-            timer = 0f;
+            Debug.LogError("CarSpawner: No car prefabs assigned!");
+            return;
         }
-    }
 
-    void SpawnCar()
-    {
-        if (spawnPoints.Length == 0 || carPrefab == null) return;
+        for (int i = 0; i < carsToSpawn; i++)
+        {
+            bool isRightLane = i % 2 == 0;
+            GameObject[] lane = isRightLane ? laneRightWaypoints : laneLeftWaypoints;
+            if (lane == null || lane.Length == 0) continue;
 
-        // Choose a random spawn point or use index to spawn at different positions
-        int index = Random.Range(0, spawnPoints.Length);
+            int wpIndex = (i / 2) % lane.Length;
+            GameObject startWP = lane[wpIndex];
 
-        // Instantiate car prefab at spawn point with spawn point rotation
-        Instantiate(carPrefab, spawnPoints[index].position, spawnPoints[index].rotation);
+            Vector3 spawnPos = startWP.transform.position;
+            if (NavMesh.SamplePosition(spawnPos, out NavMeshHit hit, 5f, NavMesh.AllAreas))
+                spawnPos = hit.position;
+
+            GameObject prefab = carPrefabs[Random.Range(0, carPrefabs.Length)];
+            GameObject car = Instantiate(prefab, spawnPos, Quaternion.identity);
+            AICarController ai = car.GetComponent<AICarController>();
+
+            if (ai != null)
+            {
+                ai.startWaypoint = startWP;
+                ai.moveSpeed += Random.Range(-2f, 2f);
+            }
+        }
     }
 }

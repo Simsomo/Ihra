@@ -7,6 +7,9 @@ public class CarSlideParticles : MonoBehaviour
     [Header("Smoke Prefab")]
     public ParticleSystem smokePrefab;
 
+    [Header("Settings")]
+    public float maxSmokeRate = 50f;
+
     private ParticleSystem[] wheelSmokeInstances;
     private CarPhysics carPhysics;
     private Rigidbody rb;
@@ -18,26 +21,18 @@ public class CarSlideParticles : MonoBehaviour
 
         wheelSmokeInstances = new ParticleSystem[carPhysics.wheels.Length];
 
-        // Instantiate one smoke system per wheel
         for (int i = 0; i < carPhysics.wheels.Length; i++)
         {
             var wheel = carPhysics.wheels[i];
-
             ParticleSystem ps = Instantiate(
                 smokePrefab,
                 transform.TransformPoint(wheel.localPosition),
                 Quaternion.identity,
                 transform
             );
-
             ps.Stop();
-
-            // Emission OFF initially
             var em = ps.emission;
-            ParticleSystem.MinMaxCurve rate = em.rateOverTime;
-            rate.constant = 0f;
-            em.rateOverTime = rate;
-
+            em.rateOverTime = 0f;
             wheelSmokeInstances[i] = ps;
         }
     }
@@ -49,31 +44,29 @@ public class CarSlideParticles : MonoBehaviour
             var ps = wheelSmokeInstances[i];
             if (ps == null) continue;
 
+            var wheel = carPhysics.wheels[i];
+
             // Update position to follow wheel
-            ps.transform.position =
-                transform.TransformPoint(carPhysics.wheels[i].localPosition);
+            ps.transform.position = transform.TransformPoint(wheel.localPosition);
 
             var em = ps.emission;
-            ParticleSystem.MinMaxCurve rate = em.rateOverTime;
 
-            bool handbrake =
-                carPhysics.inputHandbrake > 0.1f &&
-                (i == 2 || i == 3);
+            // Only rear wheels (index 2 and 3) and only when handbrake pressed
+            bool isRearWheel = (i == 2 || i == 3);
+            bool handbrakePressed = carPhysics.inputHandbrake; // FIX: was > 0.1f, inputHandbrake is now bool
 
-            if (handbrake)
+            if (isRearWheel && handbrakePressed)
             {
                 if (!ps.isPlaying)
                     ps.Play();
-
-                rate.constant = 50f;
+                em.rateOverTime = maxSmokeRate;
             }
             else
             {
-                rate.constant = 0f;
-                ps.Stop();
+                em.rateOverTime = 0f;
+                if (ps.isPlaying)
+                    ps.Stop();
             }
-
-            em.rateOverTime = rate;
         }
     }
 }
