@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 public class IntersectionWaypoint : MonoBehaviour
 {
@@ -8,8 +8,8 @@ public class IntersectionWaypoint : MonoBehaviour
     [Tooltip("Leave empty for equal probability")]
     public float[] weights;
 
-    [Tooltip("Assign only at real junctions")]
-    public GameObject intersection;
+    [Tooltip("Assign all intersections this waypoint belongs to")]
+    public GameObject[] intersections;  // ← changed from single to array
 
     public GameObject GetNext()
     {
@@ -34,10 +34,23 @@ public class IntersectionWaypoint : MonoBehaviour
         return nextWaypoints[0];
     }
 
+    // Optional helper: check if this waypoint belongs to a specific intersection
+    public bool BelongsToIntersection(GameObject intersection)
+    {
+        if (intersections == null) return false;
+        foreach (var inter in intersections)
+            if (inter == intersection) return true;
+        return false;
+    }
+
     void OnDrawGizmos()
     {
         if (nextWaypoints == null) return;
-        Gizmos.color = intersection != null ? Color.red : Color.cyan;
+
+        // Red if belongs to ANY intersection, cyan otherwise
+        Gizmos.color = (intersections != null && intersections.Length > 0)
+            ? Color.red : Color.cyan;
+
         Gizmos.DrawSphere(transform.position, 0.4f);
         Gizmos.color = Color.green;
         foreach (var wp in nextWaypoints)

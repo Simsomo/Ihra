@@ -6,12 +6,12 @@ public class UpgradeBuilding : MonoBehaviour
     public GameObject upgradeWindow;
     public UpgradeUI upgradeUI;
     public CarPhysics carPhysics;
-    public MonoBehaviour deliveryManager;
+    public DeliveryManager deliveryManager;
 
-    [Header("Upgrade Costs (Level 1→2, Level 2→3)")]
+    [Header("Upgrade Costs")]
     public float[] speedCosts = { 500f, 1200f };
-    public float[] gripCosts = { 400f, 1000f };
-    public float[] deliveryCosts = { 600f, 1500f };
+    public float[] bonusCosts = { 600f, 1200f, 2000f, 3000f, 4500f, 6000f };
+    public float[] frequencyCosts = { 600f, 1200f, 2000f, 3000f, 4500f, 6000f };
 
     [Header("Base Car Stats")]
     public float baseMaxSpeed = 40f;
@@ -21,219 +21,152 @@ public class UpgradeBuilding : MonoBehaviour
     public float baseRearGripBoost = 1.10f;
     public float baseWheelLateralGrip = 1.0f;
 
-    [Header("Speed Multipliers (Level 1, 2, 3)")]
+    [Header("Speed Multipliers (Level 1-3)")]
     public float[] speedMultipliers = { 1.0f, 1.18f, 1.38f };
 
-    [Header("Grip Multipliers (Level 1, 2, 3)")]
-    public float[] gripMultipliers = { 1.0f, 1.12f, 1.26f };
+    [Header("Money Bonus Multipliers (Level 1-7)")]
+    public float[] deliveryMoneyMultipliers = { 1.00f, 1.20f, 1.40f, 1.60f, 1.80f, 2.00f, 2.20f };
 
-    [Header("Delivery Bonus Multipliers (Level 1, 2, 3)")]
-    public float[] deliveryMoneyMultipliers = { 1.0f, 1.25f, 1.55f };
-    public float[] deliveryFrequencyMultipliers = { 1.0f, 1.20f, 1.45f };
+    [Header("Frequency Multipliers (Level 1-7)")]
+    public float[] deliveryFrequencyMultipliers = { 1.00f, 1.10f, 1.25f, 1.40f, 1.60f, 1.80f, 2.00f };
 
     [Header("Delivery Base Stats")]
-    public float baseDeliveryMoney = 50f;
+    public float baseDeliveryMoney = 3000f;
     public float baseDeliveryInterval = 15f;
+    public float maxDeliveryBonus = 9000f;
+
+    private void Awake()
+    {
+        if (upgradeWindow != null) upgradeWindow.SetActive(false);
+    }
 
     private void Start()
     {
-        if (upgradeWindow != null)
-            upgradeWindow.SetActive(false);
-
         ApplyAllUpgrades();
     }
 
     private void OnTriggerEnter(Collider other)
     {
         if (!other.CompareTag("Player")) return;
-
-        if (upgradeWindow != null)
-            upgradeWindow.SetActive(true);
+        if (upgradeWindow != null) upgradeWindow.SetActive(true);
+        if (upgradeUI != null) upgradeUI.RefreshUI();
     }
 
     private void OnTriggerExit(Collider other)
     {
         if (!other.CompareTag("Player")) return;
-
-        if (upgradeWindow != null)
-            upgradeWindow.SetActive(false);
+        if (upgradeWindow != null) upgradeWindow.SetActive(false);
     }
 
-    #region Upgrade Methods
-
+    // SPEED
     public void UpgradeSpeed()
     {
         if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.SpeedLevel;
-        if (currentLevel >= 3) return;
-
-        int index = currentLevel - 1;
-        float cost = speedCosts[index];
-
-        // Check if player has enough money
-        if (MoneyManager.Instance.Balance < cost)
-        {
-            Debug.Log($"Not enough money! Need {cost:F2}€, have {MoneyManager.Instance.Balance:F2}€");
-            return;
-        }
-
-        if (!MoneyManager.Instance.SpendMoney(cost)) return;
-
-        MoneyManager.Instance.SetSpeedLevel(currentLevel + 1);
+        int level = MoneyManager.Instance.SpeedLevel;
+        if (level >= 3) return;
+        float cost = speedCosts[level - 1];
+        if (MoneyManager.Instance.Balance < cost || !MoneyManager.Instance.SpendMoney(cost)) return;
+        MoneyManager.Instance.SetSpeedLevel(level + 1);  // OK - existuje
         ApplyAllUpgrades();
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
+        upgradeUI?.RefreshUI();
     }
-
-    public void UpgradeGrip()
-    {
-        if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.GripLevel;
-        if (currentLevel >= 3) return;
-
-        int index = currentLevel - 1;
-        float cost = gripCosts[index];
-
-        if (MoneyManager.Instance.Balance < cost)
-        {
-            Debug.Log($"Not enough money! Need {cost:F2}€, have {MoneyManager.Instance.Balance:F2}€");
-            return;
-        }
-
-        if (!MoneyManager.Instance.SpendMoney(cost)) return;
-
-        MoneyManager.Instance.SetGripLevel(currentLevel + 1);
-        ApplyAllUpgrades();
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
-    }
-
-    public void UpgradeDeliveryBonus()
-    {
-        if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.DeliveryLevel;
-        if (currentLevel >= 3) return;
-
-        int index = currentLevel - 1;
-        float cost = deliveryCosts[index];
-
-        if (MoneyManager.Instance.Balance < cost)
-        {
-            Debug.Log($"Not enough money! Need {cost:F2}€, have {MoneyManager.Instance.Balance:F2}€");
-            return;
-        }
-
-        if (!MoneyManager.Instance.SpendMoney(cost)) return;
-
-        MoneyManager.Instance.SetDeliveryLevel(currentLevel + 1);
-        ApplyAllUpgrades();
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
-    }
-
-    #endregion
-
-    #region Downgrade Methods (NEW)
 
     public void DowngradeSpeed()
     {
         if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.SpeedLevel;
-        if (currentLevel <= 1) return; // Can't downgrade below level 1
-
-        // Refund the cost of the current level
-        int refundIndex = currentLevel - 2; // Level 2→refund index 0, Level 3→refund index 1
-        float refund = speedCosts[refundIndex];
-
+        int level = MoneyManager.Instance.SpeedLevel;
+        if (level <= 1) return;
+        float refund = speedCosts[level - 2];
         MoneyManager.Instance.AddMoney(refund);
-        MoneyManager.Instance.SetSpeedLevel(currentLevel - 1);
+        MoneyManager.Instance.SetSpeedLevel(level - 1);
         ApplyAllUpgrades();
-
-        Debug.Log($"Speed downgraded to level {currentLevel - 1}. Refunded {refund:F2}€");
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
+        upgradeUI?.RefreshUI();
     }
 
-    public void DowngradeGrip()
+    // BONUS (NOVÉ - namiesto DeliveryLevel)
+    public void UpgradeBonus()
     {
         if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.GripLevel;
-        if (currentLevel <= 1) return;
-
-        int refundIndex = currentLevel - 2;
-        float refund = gripCosts[refundIndex];
-
-        MoneyManager.Instance.AddMoney(refund);
-        MoneyManager.Instance.SetGripLevel(currentLevel - 1);
+        int level = MoneyManager.Instance.BonusLevel;  // NOVÉ pole
+        if (level >= 7) return;
+        float cost = bonusCosts[level - 1];
+        if (MoneyManager.Instance.Balance < cost || !MoneyManager.Instance.SpendMoney(cost)) return;
+        MoneyManager.Instance.SetBonusLevel(level + 1);  // NOVÁ metóda
         ApplyAllUpgrades();
-
-        Debug.Log($"Grip downgraded to level {currentLevel - 1}. Refunded {refund:F2}€");
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
+        upgradeUI?.RefreshUI();
     }
 
-    public void DowngradeDeliveryBonus()
+    public void DowngradeBonus()
     {
         if (MoneyManager.Instance == null) return;
-
-        int currentLevel = MoneyManager.Instance.DeliveryLevel;
-        if (currentLevel <= 1) return;
-
-        int refundIndex = currentLevel - 2;
-        float refund = deliveryCosts[refundIndex];
-
+        int level = MoneyManager.Instance.BonusLevel;
+        if (level <= 1) return;
+        float refund = bonusCosts[level - 2];
         MoneyManager.Instance.AddMoney(refund);
-        MoneyManager.Instance.SetDeliveryLevel(currentLevel - 1);
+        MoneyManager.Instance.SetBonusLevel(level - 1);
         ApplyAllUpgrades();
-
-        Debug.Log($"Delivery bonus downgraded to level {currentLevel - 1}. Refunded {refund:F2}€");
-
-        if (upgradeUI != null)
-            upgradeUI.OnUpgradePurchased();
+        upgradeUI?.RefreshUI();
     }
 
-    #endregion
+    // FREQUENCY (NOVÉ - namiesto DeliveryLevel)
+    public void UpgradeFrequency()
+    {
+        if (MoneyManager.Instance == null) return;
+        int level = MoneyManager.Instance.FrequencyLevel;  // NOVÉ pole
+        if (level >= 7) return;
+        float cost = frequencyCosts[level - 1];
+        if (MoneyManager.Instance.Balance < cost || !MoneyManager.Instance.SpendMoney(cost)) return;
+        MoneyManager.Instance.SetFrequencyLevel(level + 1);  // NOVÁ metóda
+        ApplyAllUpgrades();
+        upgradeUI?.RefreshUI();
+    }
+
+    public void DowngradeFrequency()
+    {
+        if (MoneyManager.Instance == null) return;
+        int level = MoneyManager.Instance.FrequencyLevel;
+        if (level <= 1) return;
+        float refund = frequencyCosts[level - 2];
+        MoneyManager.Instance.AddMoney(refund);
+        MoneyManager.Instance.SetFrequencyLevel(level - 1);
+        ApplyAllUpgrades();
+        upgradeUI?.RefreshUI();
+    }
 
     private void ApplyAllUpgrades()
     {
         if (MoneyManager.Instance == null) return;
 
         int speedLevel = Mathf.Clamp(MoneyManager.Instance.SpeedLevel, 1, 3);
-        int gripLevel = Mathf.Clamp(MoneyManager.Instance.GripLevel, 1, 3);
-        int deliveryLevel = Mathf.Clamp(MoneyManager.Instance.DeliveryLevel, 1, 3);
+        int bonusLevel = Mathf.Clamp(MoneyManager.Instance.BonusLevel, 1, 7);     // NOVÉ
+        int frequencyLevel = Mathf.Clamp(MoneyManager.Instance.FrequencyLevel, 1, 7);  // NOVÉ
 
+        // 1) Car physics
         if (carPhysics != null)
         {
             float speedMult = speedMultipliers[speedLevel - 1];
-            float gripMult = gripMultipliers[gripLevel - 1];
-
             carPhysics.maxSpeed = baseMaxSpeed * speedMult;
             carPhysics.maxTorque = baseMaxTorque * speedMult;
             carPhysics.enginePowerScale = basePowerScale * speedMult;
-
-            carPhysics.sideFriction = baseSideFriction * gripMult;
-            carPhysics.rearGripBoost = baseRearGripBoost * gripMult;
-
+            carPhysics.sideFriction = baseSideFriction;
+            carPhysics.rearGripBoost = baseRearGripBoost;
             for (int i = 0; i < carPhysics.wheels.Length; i++)
-            {
-                carPhysics.wheels[i].lateralGrip = baseWheelLateralGrip * gripMult;
-            }
+                carPhysics.wheels[i].lateralGrip = baseWheelLateralGrip;
         }
 
+        // 2) Money bonus → DeliveryManager (použije BonusLevel v CalculateMoney)
         if (deliveryManager != null)
         {
-            float moneyMult = deliveryMoneyMultipliers[deliveryLevel - 1];
-            float freqMult = deliveryFrequencyMultipliers[deliveryLevel - 1];
+            // baseZ sa už nepoužíva - CalculateMoney má vlastný Random(5-25)
+            // Zachovať pre kompatibilitu
+            deliveryManager.baseZ = baseDeliveryMoney;
+        }
+
+        // 3) Frequency → PhonePopup
+        if (PhonePopup.Instance != null)
+        {
+            float freqMult = deliveryFrequencyMultipliers[frequencyLevel - 1];
+            PhonePopup.Instance.SetFrequencyMultiplier(freqMult);
         }
     }
 }

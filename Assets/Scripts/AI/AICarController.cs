@@ -46,18 +46,25 @@ public class AICarController : MonoBehaviour
 
         mustWait = false;
 
-        // Give-way logic
-        if (currentWaypoint.intersection != null)
+        // Give-way logic — check ALL intersections this waypoint belongs to
+        if (currentWaypoint.intersections != null && currentWaypoint.intersections.Length > 0)
         {
             float distToWP = Vector3.Distance(transform.position, currentWaypointObj.transform.position);
             if (distToWP < approachDistance)
             {
-                IntersectionController ctrl = currentWaypoint.intersection.GetComponent<IntersectionController>();
-                if (ctrl != null)
+                foreach (var intersectionObj in currentWaypoint.intersections)
                 {
-                    ctrl.RequestPass(this);
-                    if (!ctrl.CanGo(this, transform.position))
-                        mustWait = true;
+                    if (intersectionObj == null) continue;
+                    IntersectionController ctrl = intersectionObj.GetComponent<IntersectionController>();
+                    if (ctrl != null)
+                    {
+                        ctrl.RequestPass(this);
+                        if (!ctrl.CanGo(this, transform.position))
+                        {
+                            mustWait = true;
+                            break; // One intersection blocking is enough to stop
+                        }
+                    }
                 }
             }
         }

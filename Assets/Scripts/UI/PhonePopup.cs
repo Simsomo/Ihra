@@ -19,6 +19,10 @@ public class PhonePopup : MonoBehaviour
     // Saved “designer placed” position (relative to anchors)
     private Vector2 smallPhoneDefaultAnchoredPos;
 
+    // Base delays for frequency scaling
+    private float baseMinDelay;
+    private float baseMaxDelay;
+
     void Awake()
     {
         if (Instance == null)
@@ -32,6 +36,10 @@ public class PhonePopup : MonoBehaviour
             Destroy(gameObject);
             return;
         }
+
+        // store original values as base for multipliers
+        baseMinDelay = minDelay;
+        baseMaxDelay = maxDelay;
     }
 
     void Start()
@@ -48,8 +56,8 @@ public class PhonePopup : MonoBehaviour
 
         if (smallPhoneRect != null)
         {
-            // Save the position where you placed it in the Editor. anchoredPosition is relative to anchors. [web:81]
-            smallPhoneDefaultAnchoredPos = smallPhoneRect.anchoredPosition; // [web:81]
+            // Save the position where you placed it in the Editor. anchoredPosition is relative to anchors.
+            smallPhoneDefaultAnchoredPos = smallPhoneRect.anchoredPosition;
 
             smallPhoneRect.gameObject.SetActive(false);
             Debug.Log("Small phone hidden at start");
@@ -63,11 +71,23 @@ public class PhonePopup : MonoBehaviour
             ScheduleNextPopup();
     }
 
+    // ====== Frequency multiplier from upgrades ======
+    // multiplier > 1 => faster orders (shorter delay)
+    public void SetFrequencyMultiplier(float multiplier)
+    {
+        multiplier = Mathf.Max(0.1f, multiplier); // avoid zero/negative
+
+        minDelay = baseMinDelay / multiplier;
+        maxDelay = baseMaxDelay / multiplier;
+
+        Debug.Log($"PhonePopup frequency updated: mult={multiplier:F2}, min={minDelay:F1}, max={maxDelay:F1}");
+    }
+
     // Call this when you want to clear everything (ex: when mission starts)
     public void StopAllPopups()
     {
-        // Cancels all scheduled Invoke calls on this MonoBehaviour. [web:76]
-        CancelInvoke(); // [web:76]
+        // Cancels all scheduled Invoke calls on this MonoBehaviour.
+        CancelInvoke();
 
         if (smallPhoneRect != null)
             smallPhoneRect.gameObject.SetActive(false);
@@ -80,7 +100,7 @@ public class PhonePopup : MonoBehaviour
     {
         Debug.Log("ScheduleNextPopup CALLED");
 
-        CancelInvoke(nameof(ShowSmallPhone)); // [web:76]
+        CancelInvoke(nameof(ShowSmallPhone));
 
         float delay = Random.Range(minDelay, maxDelay);
         Invoke(nameof(ShowSmallPhone), delay);
@@ -93,7 +113,7 @@ public class PhonePopup : MonoBehaviour
     {
         Debug.Log("ScheduleNextPopupAfter CALLED");
 
-        CancelInvoke(nameof(ShowSmallPhone)); // [web:76]
+        CancelInvoke(nameof(ShowSmallPhone));
         Invoke(nameof(ShowSmallPhone), delay);
 
         Debug.Log($"=== SCHEDULED: Next small phone in {delay:F1} seconds ===");
@@ -109,8 +129,8 @@ public class PhonePopup : MonoBehaviour
             return;
         }
 
-        // Use the saved “placed in editor” position instead of a hard-coded axis. [web:81]
-        smallPhoneRect.anchoredPosition = smallPhoneDefaultAnchoredPos; // [web:81]
+        // Use the saved “placed in editor” position instead of a hard-coded axis.
+        smallPhoneRect.anchoredPosition = smallPhoneDefaultAnchoredPos;
         smallPhoneRect.gameObject.SetActive(true);
 
         Debug.Log("=== SMALL PHONE SHOWN at: " + smallPhoneDefaultAnchoredPos + " ===");

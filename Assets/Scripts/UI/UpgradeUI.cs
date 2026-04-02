@@ -8,43 +8,34 @@ public class UpgradeUI : MonoBehaviour
     [SerializeField] private GameObject[] speedLevelIndicators;
     [SerializeField] private Button speedUpgradeButton;
     [SerializeField] private Button speedDowngradeButton;
-    [SerializeField] private TextMeshProUGUI speedCostText;
+    [SerializeField] private TMP_Text speedCostText;
 
     [Header("Bonus Upgrade")]
     [SerializeField] private GameObject[] bonusLevelIndicators;
     [SerializeField] private Button bonusUpgradeButton;
     [SerializeField] private Button bonusDowngradeButton;
-    [SerializeField] private TextMeshProUGUI bonusCostText;
+    [SerializeField] private TMP_Text bonusCostText;
 
     [Header("Frequency Upgrade")]
     [SerializeField] private GameObject[] frequencyLevelIndicators;
     [SerializeField] private Button frequencyUpgradeButton;
     [SerializeField] private Button frequencyDowngradeButton;
-    [SerializeField] private TextMeshProUGUI frequencyCostText;
+    [SerializeField] private TMP_Text frequencyCostText;
 
     [Header("References")]
     [SerializeField] private UpgradeBuilding upgradeBuilding;
-    [SerializeField] private GameObject upgradeWindow; // NEW: UI window reference
 
     [Header("Colors")]
     [SerializeField] private Color activeColor = new Color(0.3f, 0.7f, 1f, 1f);
     [SerializeField] private Color inactiveColor = new Color(0.5f, 0.5f, 0.5f, 0.3f);
 
-    // NEW: Trigger functionality
-    private void OnTriggerEnter(Collider other)
+    private const int MaxSpeedLevel = 3;
+    private const int MaxDeliveryLevel = 7;
+
+    private void Awake()
     {
-        if (!other.CompareTag("Player")) return;
-
-        if (upgradeWindow != null)
-            upgradeWindow.SetActive(true);
-    }
-
-    private void OnTriggerExit(Collider other)
-    {
-        if (!other.CompareTag("Player")) return;
-
-        if (upgradeWindow != null)
-            upgradeWindow.SetActive(false);
+        if (upgradeBuilding == null)
+            Debug.LogWarning("UpgradeUI: UpgradeBuilding reference not set!");
     }
 
     private void OnEnable()
@@ -54,79 +45,78 @@ public class UpgradeUI : MonoBehaviour
 
     public void RefreshUI()
     {
-        if (MoneyManager.Instance == null) return;
+        if (MoneyManager.Instance == null || upgradeBuilding == null) return;
 
-        // Update speed UI
-        UpdateLevelIndicators(speedLevelIndicators, MoneyManager.Instance.SpeedLevel);
-        UpdateUpgradeButton(speedUpgradeButton, speedCostText,
-            MoneyManager.Instance.SpeedLevel, upgradeBuilding.speedCosts);
-        UpdateDowngradeButton(speedDowngradeButton, MoneyManager.Instance.SpeedLevel,
-            upgradeBuilding.speedCosts);
+        int speedLevel = Mathf.Clamp(MoneyManager.Instance.SpeedLevel, 1, MaxSpeedLevel);
+        int bonusLevel = Mathf.Clamp(MoneyManager.Instance.BonusLevel, 1, MaxDeliveryLevel);
+        int frequencyLevel = Mathf.Clamp(MoneyManager.Instance.FrequencyLevel, 1, MaxDeliveryLevel);
 
-        // Update bonus UI
-        UpdateLevelIndicators(bonusLevelIndicators, MoneyManager.Instance.DeliveryLevel);
-        UpdateUpgradeButton(bonusUpgradeButton, bonusCostText,
-            MoneyManager.Instance.DeliveryLevel, upgradeBuilding.deliveryCosts);
-        UpdateDowngradeButton(bonusDowngradeButton, MoneyManager.Instance.DeliveryLevel,
-            upgradeBuilding.deliveryCosts);
+        // SPEED
+        UpdateLevelIndicators(speedLevelIndicators, speedLevel, MaxSpeedLevel);
+        UpdateUpgradeButton(speedUpgradeButton, speedCostText, speedLevel, MaxSpeedLevel, upgradeBuilding.speedCosts);
+        UpdateDowngradeButton(speedDowngradeButton, speedLevel, 1);
 
-        // Update frequency UI
-        UpdateLevelIndicators(frequencyLevelIndicators, MoneyManager.Instance.DeliveryLevel);
-        UpdateUpgradeButton(frequencyUpgradeButton, frequencyCostText,
-            MoneyManager.Instance.DeliveryLevel, upgradeBuilding.deliveryCosts);
-        UpdateDowngradeButton(frequencyDowngradeButton, MoneyManager.Instance.DeliveryLevel,
-            upgradeBuilding.deliveryCosts);
+        // BONUS
+        UpdateLevelIndicators(bonusLevelIndicators, bonusLevel, MaxDeliveryLevel);
+        UpdateUpgradeButton(bonusUpgradeButton, bonusCostText, bonusLevel, MaxDeliveryLevel, upgradeBuilding.bonusCosts);
+        UpdateDowngradeButton(bonusDowngradeButton, bonusLevel, 1);
+
+        // FREQUENCY
+        UpdateLevelIndicators(frequencyLevelIndicators, frequencyLevel, MaxDeliveryLevel);
+        UpdateUpgradeButton(frequencyUpgradeButton, frequencyCostText, frequencyLevel, MaxDeliveryLevel, upgradeBuilding.frequencyCosts);
+        UpdateDowngradeButton(frequencyDowngradeButton, frequencyLevel, 1);
     }
 
-    private void UpdateLevelIndicators(GameObject[] indicators, int currentLevel)
+    private void UpdateLevelIndicators(GameObject[] indicators, int currentLevel, int maxLevel)
     {
+        if (indicators == null || indicators.Length == 0) return;
+
+        currentLevel = Mathf.Clamp(currentLevel, 1, maxLevel);
+        float t = (currentLevel - 1f) / (maxLevel - 1f);
+        int activeCount = Mathf.FloorToInt(t * indicators.Length + 0.0001f);
+
         for (int i = 0; i < indicators.Length; i++)
         {
             if (indicators[i] == null) continue;
-
             Image img = indicators[i].GetComponent<Image>();
-            if (img != null)
-            {
-                img.color = (i < currentLevel) ? activeColor : inactiveColor;
-            }
+            if (img == null) continue;
+            img.color = i < activeCount ? activeColor : inactiveColor;
         }
     }
 
-    private void UpdateUpgradeButton(Button button, TextMeshProUGUI costText,
-        int currentLevel, float[] costs)
+    private void UpdateUpgradeButton(Button button, TMP_Text costText, int currentLevel, int maxLevel, float[] costs)
     {
-        if (button == null) return;
+        if (button == null || costs == null || costs.Length == 0) return;
 
-        if (currentLevel >= 3)
+        if (currentLevel >= maxLevel)
         {
             button.interactable = false;
-            if (costText != null)
-                costText.text = "MAX";
+            if (costText != null) costText.text = "MAX";
             return;
         }
 
-        int index = currentLevel - 1;
-        float cost = costs[index];
+        int costIndex = Mathf.Clamp(currentLevel - 1, 0, costs.Length - 1);
+        float cost = costs[costIndex];
+        bool canAfford = MoneyManager.Instance.Balance >= cost;
 
-        bool hasEnoughMoney = (MoneyManager.Instance.Balance >= cost);
-        button.interactable = hasEnoughMoney;
-
+        button.interactable = canAfford;
         if (costText != null)
         {
             costText.text = cost.ToString("0") + " €";
-            costText.color = hasEnoughMoney ? Color.white : Color.red;
+            costText.color = canAfford ? Color.white : Color.red;
         }
     }
 
-    private void UpdateDowngradeButton(Button button, int currentLevel, float[] costs)
+    private void UpdateDowngradeButton(Button button, int currentLevel, int minLevel)
     {
         if (button == null) return;
-
-        button.interactable = (currentLevel > 1);
+        button.interactable = currentLevel > minLevel;
     }
 
-    public void OnUpgradePurchased()
-    {
-        RefreshUI();
-    }
+    public void OnSpeedUpgradeClicked() => upgradeBuilding?.UpgradeSpeed();
+    public void OnSpeedDowngradeClicked() => upgradeBuilding?.DowngradeSpeed();
+    public void OnBonusUpgradeClicked() => upgradeBuilding?.UpgradeBonus();
+    public void OnBonusDowngradeClicked() => upgradeBuilding?.DowngradeBonus();
+    public void OnFrequencyUpgradeClicked() => upgradeBuilding?.UpgradeFrequency();
+    public void OnFrequencyDowngradeClicked() => upgradeBuilding?.DowngradeFrequency();
 }

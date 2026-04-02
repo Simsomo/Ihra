@@ -23,14 +23,13 @@ public class DeliveryManager : MonoBehaviour
     public float notificationDuration = 2f;
 
     [Header("Finish Screen (Scene Reference)")]
-    public FinishScreenAnimator finishScreen;
+    public FinishScreenAnimato finishScreen;
 
     [Header("Money Formula Inputs")]
-    public float baseZ = 20f;   // z
-    public float bonusB = 1.2f; // b
+    public float baseZ = 15f;   // Základ z (5-25€) - teraz náhodné v CalculateMoney
 
     [Header("After Finish -> Phone")]
-    public float phoneDelayAfterFinishScreen = 2.5f; // "not right away"
+    public float phoneDelayAfterFinishScreen = 2.5f;
 
     private float missionStartTime;
     private Vector3 shopPickupPos;
@@ -49,9 +48,7 @@ public class DeliveryManager : MonoBehaviour
         CreateLineRenderers();
 
         if (finishScreen == null)
-        {
-            Debug.LogError("FinishScreenAnimator reference not assigned in DeliveryManager");
-        }
+            Debug.LogError("FinishScreenAnimator reference not assigned!");
         else
         {
             finishScreen.OnHidden -= HandleFinishHidden;
@@ -102,7 +99,6 @@ public class DeliveryManager : MonoBehaviour
     {
         if (missionActive) return;
 
-        // Player accepted => stop any phone scheduling and hide phones
         if (PhonePopup.Instance != null)
             PhonePopup.Instance.StopAllPopups();
 
@@ -137,14 +133,12 @@ public class DeliveryManager : MonoBehaviour
     {
         if (parent && parent.childCount > 0)
             return parent.GetChild(UnityEngine.Random.Range(0, parent.childCount)).gameObject;
-
         return null;
     }
 
     void Update()
     {
-        if (!missionActive || !playerCar)
-            return;
+        if (!missionActive || !playerCar) return;
 
         Vector3 carPos = playerCar.position;
 
@@ -165,7 +159,6 @@ public class DeliveryManager : MonoBehaviour
     void OnReachedShop()
     {
         Debug.Log("Reached SHOP");
-
         ShowNotification("Order Collected!");
         shopLine.enabled = false;
         houseLine.enabled = true;
@@ -175,44 +168,51 @@ public class DeliveryManager : MonoBehaviour
     void OnReachedHouse()
     {
         Debug.Log("Reached HOUSE");
-
         ShowNotification("Delivery Complete!");
-        shopLine.enabled = false;
-        houseLine.enabled = false;
 
-        float timeSec = Time.time - missionStartTime;
-        float cKm = Vector3.Distance(shopPickupPos, currentHouse.transform.position) / 1000f;
+        // Tvoja cesta = vzdialenosť od shopu po dom
+        float cKm = Vector3.Distance(shopPickupPos, currentHouse.transform.position) / 1000f;  // m -> km
 
-        // Pay money (your formula)
-        float earnedMoney = CalculateMoney(baseZ, bonusB, cKm);
+        // **PRESNÝ VZORec** a = [z + (z*b) + (c*0.05)*b]
+        float earnedMoney = CalculateMoney(cKm);
         if (MoneyManager.Instance != null)
             MoneyManager.Instance.AddMoney(earnedMoney);
 
-        ShowFinishScreen(timeSec, cKm);
+        float timeSec = Time.time - missionStartTime;
+        ShowFinishScreen(timeSec, cKm, earnedMoney);
         ResetMission();
     }
 
-    float CalculateMoney(float z, float b, float cKm)
+    /// <summary>
+    /// PRECÍZNY VZOREC: a = [z + (z*b) + (c*0.05)*b], zaokrúhlené na 2 desatinné
+    /// z = 5-25€ náhodne, b = BonusLevel 1-7 → 0-1.5, c = km od shopu po dom
+    /// </summary>
+    float CalculateMoney(float cKm)
     {
+        // Základ z (5-25€)
+        float z = UnityEngine.Random.Range(5f, 25f);
+
+        // Bonus b podľa levelu (1-7 → 0-1.5)
+        int bonusLevel = MoneyManager.Instance != null ? MoneyManager.Instance.BonusLevel : 1;
+        float b = Mathf.Lerp(0f, 1.5f, (bonusLevel - 1f) / 6f);
+
+        // Celkový zisk a
         float a = z + (z * b) + ((cKm * 0.05f) * b);
         return (float)Math.Round(a, 2, MidpointRounding.AwayFromZero);
     }
 
-    void ShowFinishScreen(float timeSec, float distKm)
+    void ShowFinishScreen(float timeSec, float distKm, float money)
     {
         if (finishScreen == null) return;
 
         finishScreen.testMissionTimeSec = timeSec;
         finishScreen.testDistanceKm = distKm;
-        finishScreen.baseZ = baseZ;
-        finishScreen.bonusB = bonusB;
-
+        finishScreen.earnedMoney = money;  // Pridaj toto pole do FinishScreenAnimator ak chýba
         finishScreen.Play();
     }
 
     void HandleFinishHidden()
     {
-        // After finish screen ends -> wait -> schedule the small phone
         if (phoneRoutine != null)
             StopCoroutine(phoneRoutine);
 
@@ -221,14 +221,10 @@ public class DeliveryManager : MonoBehaviour
 
     IEnumerator DelayThenSchedulePhone()
     {
-        yield return new WaitForSeconds(phoneDelayAfterFinishScreen); // delay [web:238]
+        yield return new WaitForSeconds(phoneDelayAfterFinishScreen);
 
         if (PhonePopup.Instance != null)
-        {
-            // Either fixed delay OR random scheduling:
-            // PhonePopup.Instance.ScheduleNextPopupAfter(2f);
             PhonePopup.Instance.ScheduleNextPopup();
-        }
 
         phoneRoutine = null;
     }

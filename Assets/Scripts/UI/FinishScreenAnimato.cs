@@ -4,7 +4,7 @@ using UnityEngine;
 using TMPro;
 using DG.Tweening;
 
-public class FinishScreenAnimator : MonoBehaviour
+public class FinishScreenAnimato : MonoBehaviour
 {
     [Header("Finish Panel (NOT Canvas)")]
     public GameObject finishPanel;
@@ -19,11 +19,10 @@ public class FinishScreenAnimator : MonoBehaviour
     [Header("Grades")]
     public GameObject[] grades = new GameObject[5];
 
-    [Header("Formula (used only for finish screen display)")]
-    public float baseZ = 20f;
-    public float bonusB = 1.2f;
+    [Header("Test/Debug Values (Editor Only)")]
     public float testDistanceKm = 10f;
     public float testMissionTimeSec = 30f;
+    public float earnedMoney = 0f;  // Nastaví sa z DeliveryManager
 
     [Header("Animation")]
     public float textRevealDelay = 0.8f;
@@ -33,7 +32,6 @@ public class FinishScreenAnimator : MonoBehaviour
     [Header("Tween Options")]
     public bool ignoreTimeScale = false;
 
-    // Fired AFTER the finish panel is hidden
     public event Action OnHidden;
 
     private int[] points = new int[5];
@@ -139,15 +137,26 @@ public class FinishScreenAnimator : MonoBehaviour
         else yield return new WaitForSeconds(seconds);
     }
 
+    /// <summary>
+    /// Používa REÁLNE hodnoty z DeliveryManager + MoneyManager.BonusLevel
+    /// </summary>
     void CalculateAllPoints()
     {
+        // Čas (rýchlejší = viac bodov)
         points[0] = Mathf.Max(0, 9000 - (int)(testMissionTimeSec * 10f));
+
+        // Cesta (kratšia = viac bodov)
         points[1] = Mathf.Max(0, 9000 - (int)(testDistanceKm * 50f));
 
-        float cena = baseZ + (baseZ * bonusB) + (testDistanceKm * 0.05f * bonusB);
-        points[2] = (int)(cena * 450f);
+        // Cena (z výpočtu v DeliveryManager)
+        points[2] = (int)(earnedMoney * 450f);
 
-        points[3] = (int)(bonusB * 1000f);
+        // Bonus (z MoneyManager.BonusLevel 1-7 → 0-1.5 * 1000)
+        float bonusLevel = MoneyManager.Instance != null ? MoneyManager.Instance.BonusLevel : 1;
+        float b = Mathf.Lerp(0f, 1.5f, (bonusLevel - 1f) / 6f);
+        points[3] = (int)(b * 1000f);
+
+        // Celkový zisk
         points[4] = points[0] + points[1] + points[2] + points[3];
 
         finalGradeIndex = points[4] switch
@@ -173,10 +182,6 @@ public class FinishScreenAnimator : MonoBehaviour
 
             g.transform.DOKill(true);
             g.transform.DOScale(1.5f, 0.8f).SetEase(Ease.OutElastic).SetUpdate(ignoreTimeScale);
-        }
-        else
-        {
-            Debug.LogError("Final grade invalid or missing");
         }
     }
 
