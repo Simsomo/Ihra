@@ -14,12 +14,16 @@ public class PhonePopup : MonoBehaviour
     public float maxDelay = 15f;
 
     [Header("Behavior")]
-    public bool scheduleOnStart = true; // turn OFF if you only want orders after first delivery
+    public bool scheduleOnStart = true;
 
-    // Saved “designer placed” position (relative to anchors)
     private Vector2 smallPhoneDefaultAnchoredPos;
+    private Vector2 smallPhoneDefaultAnchorMin;
+    private Vector2 smallPhoneDefaultAnchorMax;
+    private Vector2 smallPhoneDefaultPivot;
+    private Vector2 smallPhoneDefaultSizeDelta;
+    private Quaternion smallPhoneDefaultRotation;
+    private Vector3 smallPhoneDefaultScale;
 
-    // Base delays for frequency scaling
     private float baseMinDelay;
     private float baseMaxDelay;
 
@@ -37,7 +41,6 @@ public class PhonePopup : MonoBehaviour
             return;
         }
 
-        // store original values as base for multipliers
         baseMinDelay = minDelay;
         baseMaxDelay = maxDelay;
     }
@@ -56,9 +59,7 @@ public class PhonePopup : MonoBehaviour
 
         if (smallPhoneRect != null)
         {
-            // Save the position where you placed it in the Editor. anchoredPosition is relative to anchors.
-            smallPhoneDefaultAnchoredPos = smallPhoneRect.anchoredPosition;
-
+            SaveSmallPhoneTransform();
             smallPhoneRect.gameObject.SetActive(false);
             Debug.Log("Small phone hidden at start");
         }
@@ -71,11 +72,36 @@ public class PhonePopup : MonoBehaviour
             ScheduleNextPopup();
     }
 
-    // ====== Frequency multiplier from upgrades ======
-    // multiplier > 1 => faster orders (shorter delay)
+    void OnDisable()
+    {
+        CancelInvoke();
+    }
+
+    void SaveSmallPhoneTransform()
+    {
+        smallPhoneDefaultAnchoredPos = smallPhoneRect.anchoredPosition;
+        smallPhoneDefaultAnchorMin = smallPhoneRect.anchorMin;
+        smallPhoneDefaultAnchorMax = smallPhoneRect.anchorMax;
+        smallPhoneDefaultPivot = smallPhoneRect.pivot;
+        smallPhoneDefaultSizeDelta = smallPhoneRect.sizeDelta;
+        smallPhoneDefaultRotation = smallPhoneRect.localRotation;
+        smallPhoneDefaultScale = smallPhoneRect.localScale;
+    }
+
+    void RestoreSmallPhoneTransform()
+    {
+        smallPhoneRect.anchorMin = smallPhoneDefaultAnchorMin;
+        smallPhoneRect.anchorMax = smallPhoneDefaultAnchorMax;
+        smallPhoneRect.pivot = smallPhoneDefaultPivot;
+        smallPhoneRect.sizeDelta = smallPhoneDefaultSizeDelta;
+        smallPhoneRect.anchoredPosition = smallPhoneDefaultAnchoredPos;
+        smallPhoneRect.localRotation = smallPhoneDefaultRotation;
+        smallPhoneRect.localScale = smallPhoneDefaultScale;
+    }
+
     public void SetFrequencyMultiplier(float multiplier)
     {
-        multiplier = Mathf.Max(0.1f, multiplier); // avoid zero/negative
+        multiplier = Mathf.Max(0.1f, multiplier);
 
         minDelay = baseMinDelay / multiplier;
         maxDelay = baseMaxDelay / multiplier;
@@ -83,10 +109,8 @@ public class PhonePopup : MonoBehaviour
         Debug.Log($"PhonePopup frequency updated: mult={multiplier:F2}, min={minDelay:F1}, max={maxDelay:F1}");
     }
 
-    // Call this when you want to clear everything (ex: when mission starts)
     public void StopAllPopups()
     {
-        // Cancels all scheduled Invoke calls on this MonoBehaviour.
         CancelInvoke();
 
         if (smallPhoneRect != null)
@@ -108,7 +132,6 @@ public class PhonePopup : MonoBehaviour
         Debug.Log($"=== SCHEDULED: Next small phone in {delay:F1} seconds ===");
     }
 
-    // Optional: schedule with fixed delay (useful right after finish screen)
     public void ScheduleNextPopupAfter(float delay)
     {
         Debug.Log("ScheduleNextPopupAfter CALLED");
@@ -129,11 +152,10 @@ public class PhonePopup : MonoBehaviour
             return;
         }
 
-        // Use the saved “placed in editor” position instead of a hard-coded axis.
-        smallPhoneRect.anchoredPosition = smallPhoneDefaultAnchoredPos;
+        RestoreSmallPhoneTransform();
         smallPhoneRect.gameObject.SetActive(true);
 
-        Debug.Log("=== SMALL PHONE SHOWN at: " + smallPhoneDefaultAnchoredPos + " ===");
+        Debug.Log("=== SMALL PHONE SHOWN at: " + smallPhoneRect.anchoredPosition + " ===");
     }
 
     public void OnSmallPhoneClicked()
@@ -153,7 +175,6 @@ public class PhonePopup : MonoBehaviour
             RectTransform bigRect = bigPhone.GetComponent<RectTransform>();
             if (bigRect != null)
             {
-                // Stretch to full screen.
                 bigRect.anchorMin = Vector2.zero;
                 bigRect.anchorMax = Vector2.one;
                 bigRect.offsetMin = Vector2.zero;

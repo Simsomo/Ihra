@@ -8,12 +8,12 @@ public class MoneyManager : MonoBehaviour
 
     [Header("Save")]
     [SerializeField] private string saveKey = "PlayerMoney";
+    public string SaveKey => saveKey;
 
     [Header("UI")]
     [SerializeField] private TextMeshProUGUI moneyText;
     [SerializeField] private string suffix = " €";
 
-    // Save data structure that includes money AND upgrade levels
     [Serializable]
     private class SaveData
     {
@@ -21,22 +21,21 @@ public class MoneyManager : MonoBehaviour
         public int speedLevel = 1;
         public int gripLevel = 1;
         public int deliveryLevel = 1;
-        public int bonusLevel = 1;      // NEW: Money bonus (1-7)
-        public int frequencyLevel = 1;  // NEW: Order frequency (1-7)
+        public int bonusLevel = 1;
+        public int frequencyLevel = 1;
     }
 
     public float Balance { get; private set; }
     public int SpeedLevel { get; private set; } = 1;
     public int GripLevel { get; private set; } = 1;
     public int DeliveryLevel { get; private set; } = 1;
-    public int BonusLevel { get; private set; } = 1;      // NEW
-    public int FrequencyLevel { get; private set; } = 1;  // NEW
+    public int BonusLevel { get; private set; } = 1;
+    public int FrequencyLevel { get; private set; } = 1;
 
 #if UNITY_EDITOR
     [Header("Debug / Cheats")]
     [SerializeField] private bool giveDebugMoneyOnStart = false;
     [SerializeField] private float debugMoneyOnStartAmount = 0f;
-
     [SerializeField] private float debugKeyAmount = 1000f;
     [SerializeField] private KeyCode debugMoneyKey = KeyCode.M;
 #endif
@@ -48,6 +47,7 @@ public class MoneyManager : MonoBehaviour
             Destroy(gameObject);
             return;
         }
+
         Instance = this;
         DontDestroyOnLoad(gameObject);
 
@@ -55,9 +55,7 @@ public class MoneyManager : MonoBehaviour
 
 #if UNITY_EDITOR
         if (giveDebugMoneyOnStart && debugMoneyOnStartAmount > 0f)
-        {
             AddMoney(debugMoneyOnStartAmount);
-        }
 #endif
 
         RefreshUI();
@@ -66,7 +64,6 @@ public class MoneyManager : MonoBehaviour
 #if UNITY_EDITOR
     void Update()
     {
-        // Press M in editor play mode to give yourself money
         if (Input.GetKeyDown(debugMoneyKey) && debugKeyAmount > 0f)
         {
             AddMoney(debugKeyAmount);
@@ -115,14 +112,12 @@ public class MoneyManager : MonoBehaviour
         Save();
     }
 
-    // NEW Bonus methods
     public void SetBonusLevel(int level)
     {
         BonusLevel = Mathf.Clamp(level, 1, 7);
         Save();
     }
 
-    // NEW Frequency methods
     public void SetFrequencyLevel(int level)
     {
         FrequencyLevel = Mathf.Clamp(level, 1, 7);
@@ -143,8 +138,8 @@ public class MoneyManager : MonoBehaviour
             speedLevel = SpeedLevel,
             gripLevel = GripLevel,
             deliveryLevel = DeliveryLevel,
-            bonusLevel = BonusLevel,      // NEW
-            frequencyLevel = FrequencyLevel  // NEW
+            bonusLevel = BonusLevel,
+            frequencyLevel = FrequencyLevel
         };
 
         string json = JsonUtility.ToJson(data);
@@ -160,15 +155,14 @@ public class MoneyManager : MonoBehaviour
             SpeedLevel = 1;
             GripLevel = 1;
             DeliveryLevel = 1;
-            BonusLevel = 1;     // NEW
-            FrequencyLevel = 1; // NEW
+            BonusLevel = 1;
+            FrequencyLevel = 1;
             Save();
             return;
         }
 
         string json = PlayerPrefs.GetString(saveKey);
 
-        // Try to load as new format (JSON with upgrades)
         try
         {
             SaveData data = JsonUtility.FromJson<SaveData>(json);
@@ -176,19 +170,18 @@ public class MoneyManager : MonoBehaviour
             SpeedLevel = Mathf.Clamp(data.speedLevel, 1, 3);
             GripLevel = Mathf.Clamp(data.gripLevel, 1, 3);
             DeliveryLevel = Mathf.Clamp(data.deliveryLevel, 1, 3);
-            BonusLevel = Mathf.Clamp(data.bonusLevel, 1, 7);     // NEW
-            FrequencyLevel = Mathf.Clamp(data.frequencyLevel, 1, 7); // NEW
+            BonusLevel = Mathf.Clamp(data.bonusLevel, 1, 7);
+            FrequencyLevel = Mathf.Clamp(data.frequencyLevel, 1, 7);
         }
         catch
         {
-            // Fallback: old format was just a float
             Balance = PlayerPrefs.GetFloat(saveKey, 0f);
             SpeedLevel = 1;
             GripLevel = 1;
             DeliveryLevel = 1;
-            BonusLevel = 1;     // NEW
-            FrequencyLevel = 1; // NEW
-            Save(); // Convert to new format
+            BonusLevel = 1;
+            FrequencyLevel = 1;
+            Save();
         }
     }
 
