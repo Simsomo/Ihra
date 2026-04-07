@@ -3,97 +3,135 @@ using UnityEngine.AI;
 
 public class AICarController : MonoBehaviour
 {
-    [Header("Starting Waypoint")]
+    [Header("PoËiatoËn˝ waypoint")]
     public GameObject startWaypoint;
 
-    [Header("Movement")]
+    [Header("Pohyb")]
     public float moveSpeed = 12f;
     public float waypointReachDistance = 3f;
-    public float approachDistance = 7f;
 
-    [Header("Visuals")]
+    [Header("Vizu·l")]
     public Transform[] wheelMeshes;
     public float wheelRotationSpeed = 300f;
 
     private NavMeshAgent agent;
     private GameObject currentWaypointObj;
     private IntersectionWaypoint currentWaypoint;
-    private bool mustWait = false;
 
     void Start()
     {
+        // ZÌskame NavMeshAgent komponent z auta
         agent = GetComponent<NavMeshAgent>();
+
+        // Ak agent ch˝ba, vypÌöeme chybu a script Ôalej nepokraËuje
+        if (agent == null)
+        {
+            Debug.LogError(name + ": Missing NavMeshAgent!");
+            return;
+        }
+
+        // Nastavenia pohybu agenta
         agent.speed = moveSpeed;
         agent.angularSpeed = 200f;
         agent.acceleration = 8f;
         agent.autoBraking = false;
-        agent.stoppingDistance = waypointReachDistance;
 
+        // stoppingDistance nastavÌme na 0, aby auto neprestalo Ìsù skÙr,
+        // neû sa re·lne dostane k waypointu
+        agent.stoppingDistance = 0f;
+
+        // Ak nie je nastaven˝ poËiatoËn˝ waypoint, vypÌöeme chybu
+        if (startWaypoint == null)
+        {
+            Debug.LogError(name + ": No start waypoint assigned!");
+            return;
+        }
+
+        // Skontrolujeme, Ëi m· ötartovacÌ waypoint spr·vny script
+        IntersectionWaypoint startWpScript = startWaypoint.GetComponent<IntersectionWaypoint>();
+
+        if (startWpScript == null)
+        {
+            Debug.LogError(name + ": Start waypoint has no IntersectionWaypoint component!");
+            return;
+        }
+
+        // Auto najprv poöleme na samotn˝ ötartovacÌ waypoint,
+        // nie hneÔ na ÔalöÌ, aby nezostalo bez cieæa
         SetWaypoint(startWaypoint);
     }
 
     void SetWaypoint(GameObject wp)
     {
-        if (wp == null) return;
+        // Ochrana, ak waypoint neexistuje
+        if (wp == null)
+            return;
+
+        // UloûÌme si aktu·lny waypoint objekt aj jeho script
         currentWaypointObj = wp;
         currentWaypoint = wp.GetComponent<IntersectionWaypoint>();
-        agent.SetDestination(wp.transform.position);
+
+        // Ak waypoint nem· spr·vny komponent, vypÌöeme chybu
+        if (currentWaypoint == null)
+        {
+            Debug.LogError(name + ": Waypoint " + wp.name + " has no IntersectionWaypoint component!");
+            return;
+        }
+
+        // SetDestination mÙûeme volaù len vtedy, keÔ je agent na NavMeshi
+        if (agent.isOnNavMesh)
+            agent.SetDestination(wp.transform.position);
+        else
+            Debug.LogWarning(name + ": Agent is not on NavMesh! Check NavMesh bake and spawn position.");
     }
 
     void Update()
     {
-        if (agent == null || currentWaypoint == null) return;
+        // Ak ch˝ba agent alebo waypoint, niË nerobÌme
+        if (agent == null || currentWaypoint == null || currentWaypointObj == null)
+            return;
 
-        mustWait = false;
+        // Ak agent eöte nie je na NavMeshi, preskoËÌme update logiku
+        if (!agent.isOnNavMesh)
+            return;
 
-        // Give-way logic ó check ALL intersections this waypoint belongs to
-        if (currentWaypoint.intersections != null && currentWaypoint.intersections.Length > 0)
+        // KeÔ sa cesta uû nepoËÌta a agent je dosù blÌzko waypointu,
+        // vyberieme ÔalöÌ waypoint
+        if (!agent.pathPending && agent.remainingDistance <= waypointReachDistance)
         {
-            float distToWP = Vector3.Distance(transform.position, currentWaypointObj.transform.position);
-            if (distToWP < approachDistance)
+            GameObject next = currentWaypoint.GetNext();
+
+            if (next != null)
             {
-                foreach (var intersectionObj in currentWaypoint.intersections)
-                {
-                    if (intersectionObj == null) continue;
-                    IntersectionController ctrl = intersectionObj.GetComponent<IntersectionController>();
-                    if (ctrl != null)
-                    {
-                        ctrl.RequestPass(this);
-                        if (!ctrl.CanGo(this, transform.position))
-                        {
-                            mustWait = true;
-                            break; // One intersection blocking is enough to stop
-                        }
-                    }
-                }
+                // Ak existuje ÔalöÌ waypoint, nastavÌme ho
+                SetWaypoint(next);
+            }
+            else
+            {
+                // Ak ÔalöÌ waypoint neexistuje, vr·time sa na zaËiatok,
+                // aby auto nezostalo st·ù navûdy
+                Debug.LogWarning(name + ": No next waypoint found. Looping back to start.");
+                if (startWaypoint != null)
+                    SetWaypoint(startWaypoint);
             }
         }
 
-        if (!mustWait)
+        // Ot·Ëanie kolies pre vizu·lny efekt jazdy
+        if (wheelMeshes != null)
         {
-            agent.speed = moveSpeed;
-
-            if (!agent.pathPending && agent.remainingDistance < waypointReachDistance)
+            foreach (var wheel in wheelMeshes)
             {
-                GameObject next = currentWaypoint.GetNext();
-                if (next != null) SetWaypoint(next);
+                if (wheel != null)
+                    wheel.Rotate(Vector3.right, wheelRotationSpeed * Time.deltaTime);
             }
         }
-        else
-        {
-            agent.speed = 0f;
-        }
-
-        if (wheelMeshes == null) return;
-        float spinSpeed = mustWait ? 0f : wheelRotationSpeed;
-        foreach (var wheel in wheelMeshes)
-            if (wheel != null)
-                wheel.Rotate(Vector3.right, spinSpeed * Time.deltaTime);
     }
 
     void OnDrawGizmos()
     {
-        Gizmos.color = mustWait ? Color.red : Color.green;
-        Gizmos.DrawRay(transform.position + Vector3.up * 0.5f, transform.forward * approachDistance);
+        // NakreslÌ zelen˙ Ëiaru dopredu od auta v Scene view,
+        // len na debugovanie v editore
+        Gizmos.color = Color.green;
+        Gizmos.DrawRay(transform.position + Vector3.up * 0.5f, transform.forward * 5f);
     }
 }

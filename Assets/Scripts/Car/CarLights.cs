@@ -6,36 +6,39 @@ public class CarLights : MonoBehaviour
     public class LightSet
     {
         public Light lightComponent;
-        public MeshRenderer lightMesh; // Optional: For emissive material
+        public MeshRenderer lightMesh; // VoliteænÈ: mesh pre svietiaci materi·l
         public Material lightOnMaterial;
         public Material lightOffMaterial;
     }
 
-    [Header("Headlights")]
-    public LightSet[] headlights = new LightSet[2]; // Left and Right
+    [Header("PrednÈ svetl·")]
+    public LightSet[] headlights = new LightSet[2]; // ºavÈ a pravÈ svetlo
     public float headlightIntensity = 2f;
     public float headlightRange = 50f;
     public Color headlightColor = Color.white;
     public float spotAngle = 60f;
 
-    [Header("Input Settings")]
+    [Header("Nastavenia inputu")]
     public KeyCode headlightToggleKey = KeyCode.L;
 
     private bool headlightsOn = false;
 
     void Start()
     {
-        // Initialize headlights
+        // Inicializ·cia predn˝ch svetiel
         foreach (LightSet light in headlights)
         {
             if (light.lightComponent != null)
             {
+                // NastavÌme z·kladnÈ parametre svetla
                 light.lightComponent.color = headlightColor;
                 light.lightComponent.intensity = headlightIntensity;
                 light.lightComponent.range = headlightRange;
                 light.lightComponent.type = LightType.Spot;
                 light.lightComponent.spotAngle = spotAngle;
                 light.lightComponent.shadows = LightShadows.Soft;
+
+                // Na zaËiatku bud˙ svetl· vypnutÈ
                 light.lightComponent.enabled = false;
             }
         }
@@ -43,7 +46,7 @@ public class CarLights : MonoBehaviour
 
     void Update()
     {
-        // Toggle headlights
+        // Prepnutie svetiel po stlaËenÌ kl·vesy
         if (Input.GetKeyDown(headlightToggleKey))
         {
             headlightsOn = !headlightsOn;
@@ -55,11 +58,11 @@ public class CarLights : MonoBehaviour
     {
         foreach (LightSet light in headlights)
         {
-            // Enable/disable light component
+            // Zapnutie alebo vypnutie Light komponentu
             if (light.lightComponent != null)
                 light.lightComponent.enabled = state;
 
-            // Switch emissive material (optional)
+            // Prepnutie emissive materi·lu na svetle (voliteænÈ)
             if (light.lightMesh != null)
             {
                 if (state && light.lightOnMaterial != null)
@@ -70,13 +73,14 @@ public class CarLights : MonoBehaviour
         }
     }
 
-    // Public method for external control
+    // Verejn· metÛda, ak chceö svetl· ovl·daù z inÈho scriptu
     public void SetHeadlights(bool state)
     {
         headlightsOn = state;
         SetLights(state);
     }
 
+    // Vr·ti inform·ciu, Ëi s˙ svetl· zapnutÈ
     public bool AreHeadlightsOn()
     {
         return headlightsOn;

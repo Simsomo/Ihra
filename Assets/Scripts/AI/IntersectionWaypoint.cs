@@ -2,58 +2,87 @@
 
 public class IntersectionWaypoint : MonoBehaviour
 {
-    [Tooltip("All possible next waypoints from this point")]
+    [Tooltip("Všetky možné ďalšie waypointy z tohto bodu")]
     public GameObject[] nextWaypoints;
 
-    [Tooltip("Leave empty for equal probability")]
-    public float[] weights;
+    [Tooltip("Sem priraď všetky križovatky, do ktorých tento waypoint patrí")]
+    public GameObject[] intersections;
 
-    [Tooltip("Assign all intersections this waypoint belongs to")]
-    public GameObject[] intersections;  // ← changed from single to array
+    // Uloží si posledný vybraný waypoint,
+    // aby sa ten istý neopakoval stále dokola
+    private GameObject lastChosenWaypoint;
 
     public GameObject GetNext()
     {
-        if (nextWaypoints == null || nextWaypoints.Length == 0) return null;
-        if (nextWaypoints.Length == 1) return nextWaypoints[0];
+        // Ak nie sú nastavené žiadne ďalšie waypointy, vrátime null
+        if (nextWaypoints == null || nextWaypoints.Length == 0)
+            return null;
 
-        float totalWeight = 0f;
-        float[] w = (weights != null && weights.Length == nextWaypoints.Length)
-            ? weights : null;
-
-        for (int i = 0; i < nextWaypoints.Length; i++)
-            totalWeight += w != null ? w[i] : 1f;
-
-        float roll = Random.Range(0f, totalWeight);
-        float cumulative = 0f;
-        for (int i = 0; i < nextWaypoints.Length; i++)
+        // Ak existuje len jeden ďalší waypoint,
+        // rovno ho vrátime
+        if (nextWaypoints.Length == 1)
         {
-            cumulative += w != null ? w[i] : 1f;
-            if (roll <= cumulative) return nextWaypoints[i];
+            lastChosenWaypoint = nextWaypoints[0];
+            return nextWaypoints[0];
         }
 
-        return nextWaypoints[0];
+        GameObject chosenWaypoint = null;
+        int safety = 0;
+
+        // Náhodne vyberáme ďalší waypoint
+        // a snažíme sa nevybrať ten istý ako naposledy
+        do
+        {
+            chosenWaypoint = nextWaypoints[Random.Range(0, nextWaypoints.Length)];
+            safety++;
+        }
+        while (chosenWaypoint == lastChosenWaypoint && safety < 10);
+
+        // Uložíme si naposledy vybraný waypoint
+        lastChosenWaypoint = chosenWaypoint;
+
+        return chosenWaypoint;
     }
 
-    // Optional helper: check if this waypoint belongs to a specific intersection
     public bool BelongsToIntersection(GameObject intersection)
     {
-        if (intersections == null) return false;
+        // Ak waypoint nemá priradené križovatky, nepatrí do žiadnej
+        if (intersections == null)
+            return false;
+
+        // Prejdeme všetky križovatky a skontrolujeme,
+        // či medzi nimi je aj tá zadaná
         foreach (var inter in intersections)
-            if (inter == intersection) return true;
+        {
+            if (inter == intersection)
+                return true;
+        }
+
         return false;
     }
 
     void OnDrawGizmos()
     {
-        if (nextWaypoints == null) return;
+        // Ak nie sú ďalšie waypointy, nie je čo kresliť
+        if (nextWaypoints == null)
+            return;
 
-        // Red if belongs to ANY intersection, cyan otherwise
+        // Ak waypoint patrí do nejakej križovatky,
+        // zobrazí sa červenou, inak cyan farbou
         Gizmos.color = (intersections != null && intersections.Length > 0)
-            ? Color.red : Color.cyan;
+            ? Color.red
+            : Color.cyan;
 
+        // Nakreslí bod waypointu v Scene view
         Gizmos.DrawSphere(transform.position, 0.4f);
+
+        // Zelenými čiarami nakreslí prepojenia
+        // na všetky ďalšie waypointy
         Gizmos.color = Color.green;
         foreach (var wp in nextWaypoints)
-            if (wp != null) Gizmos.DrawLine(transform.position, wp.transform.position);
+        {
+            if (wp != null)
+                Gizmos.DrawLine(transform.position, wp.transform.position);
+        }
     }
 }

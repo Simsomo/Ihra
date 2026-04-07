@@ -4,26 +4,35 @@ public class ArcadeCarCamera : MonoBehaviour
 {
     public Transform target;
 
+    // Odsadenie kamery od auta
     public Vector3 offset = new Vector3(0, 3.5f, -6f);
-    public float positionSmooth = 10f;
-    public float rotationSmooth = 4f;
-    public float maxDistance = 2f;
+
+    // Rýchlos sledovania pozície a rotácie
+    public float positionSmooth = 18f;
+    public float rotationSmooth = 10f;
+
+    // Maximálna vzdialenos kamery od cie¾ovej pozície
+    public float maxDistance = 0.8f;
 
     [Header("Arcade Feel")]
-    public float tiltAmount = 3f;
+    // Náklon kamery do zatáèky
+    public float tiltAmount = 6f;
     public float fovDefault = 70f;
-    public float fovSpeedEffect = 85f;
-    public float fovSmooth = 4f;
+    public float fovSpeedEffect = 88f;
+    // Rýchlos zmeny FOV — vyššie = okamžitejší efekt
+    public float fovSmooth = 10f;
     public float speedFovThreshold = 20f;
 
     [Header("Slide Handling")]
+    // 0 = kamera sleduje predok auta, 1 = sleduje smer driftu
     [Range(0f, 1f)]
-    public float velocityBlend = 0.5f; // 0 = pure car forward, 1 = pure velocity direction
+    public float velocityBlend = 0.25f;
 
     private Camera cam;
     private Rigidbody carRb;
     private float currentTilt = 0f;
     private Vector3 smoothLookDirection;
+    private Vector3 positionVelocity; // pre spring efekt
 
     void Start()
     {
@@ -41,44 +50,62 @@ public class ArcadeCarCamera : MonoBehaviour
     {
         if (!target) return;
 
-        // --- Position ---
+        // --- Pozícia: rýchle sledovanie s obmedzenou vzdialenosou ---
         Vector3 desiredPosition = target.TransformPoint(offset);
-        Vector3 smoothed = Vector3.Lerp(transform.position, desiredPosition, positionSmooth * Time.deltaTime);
 
+        // SmoothDamp dáva "pružinový" pocit bez oneskorenia
+        Vector3 smoothed = Vector3.SmoothDamp(
+            transform.position,
+            desiredPosition,
+            ref positionVelocity,
+            1f / positionSmooth
+        );
+
+        // Tvrdý limit vzdialenosti — kamera sa neodtrhne od auta
         if (Vector3.Distance(smoothed, desiredPosition) > maxDistance)
             smoothed = desiredPosition + (smoothed - desiredPosition).normalized * maxDistance;
 
         transform.position = smoothed;
 
-        // --- Blend between car forward and velocity direction ---
+        // --- Blend: smer predku auta vs. smer pohybu (drift) ---
         Vector3 carForward = target.forward;
         Vector3 velocityDir = carRb != null && carRb.velocity.magnitude > 1f
             ? carRb.velocity.normalized
             : carForward;
 
-        // Smoothly blend so slides don't cause snapping
+        // Nízky velocityBlend = kamera reaguje na volant, nie na drift
         Vector3 blendedDir = Vector3.Slerp(carForward, velocityDir, velocityBlend).normalized;
-        smoothLookDirection = Vector3.Slerp(smoothLookDirection, blendedDir, rotationSmooth * Time.deltaTime);
+
+        // Rýchla rotácia poh¾adu — žiadne oneskorovanie
+        smoothLookDirection = Vector3.Slerp(
+            smoothLookDirection,
+            blendedDir,
+            rotationSmooth * Time.deltaTime
+        );
 
         Vector3 lookTarget = target.position + smoothLookDirection * 2f;
         Quaternion desiredRotation = Quaternion.LookRotation(lookTarget - transform.position, Vector3.up);
         transform.rotation = Quaternion.Slerp(transform.rotation, desiredRotation, rotationSmooth * Time.deltaTime);
 
-        // --- Tilt into turns ---
+        // --- Náklon do zatáèky pod¾a uhlovej rýchlosti auta ---
         float steerInput = 0f;
         if (carRb != null)
         {
             Vector3 localAngularVel = target.InverseTransformDirection(carRb.angularVelocity);
             steerInput = localAngularVel.y;
         }
-        currentTilt = Mathf.Lerp(currentTilt, -steerInput * tiltAmount, 6f * Time.deltaTime);
+
+        // Rýchly náklon — reaguje takmer okamžite
+        currentTilt = Mathf.Lerp(currentTilt, -steerInput * tiltAmount, 14f * Time.deltaTime);
         transform.rotation *= Quaternion.Euler(0f, 0f, currentTilt);
 
-        // --- Speed FOV ---
+        // --- FOV efekt pri vyššej rýchlosti ---
         if (cam != null && carRb != null)
         {
             float speed = carRb.velocity.magnitude;
             float targetFov = speed > speedFovThreshold ? fovSpeedEffect : fovDefault;
+
+            // Rýchla reakcia FOV — nie pomalý prechod
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, targetFov, fovSmooth * Time.deltaTime);
         }
     }

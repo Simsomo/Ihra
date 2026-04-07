@@ -2,33 +2,34 @@
 
 public class CarPhysics : MonoBehaviour
 {
+    // Typ pohonu auta: predný, zadný alebo všetky kolesá
     public enum DriveType { FWD, RWD, AWD }
     public DriveType driveType = DriveType.AWD;
 
     [System.Serializable]
     public class WheelData
     {
-        [Header("Visual")]
+        [Header("Vizualizácia")]
         public GameObject wheelPrefab;
         [HideInInspector] public Transform wheelVisual;
         public Vector3 localPosition;
         public bool isFront = false;
 
-        [Header("Steering")]
+        [Header("Riadenie")]
         public float maxSteerAngle = 28f;
 
-        [Header("Suspension")]
+        [Header("Odpruženie")]
         public float restLength = 0.35f;
         public float travelUp = 0.15f;
         public float travelDown = 0.20f;
         public float stiffness = 22000f;
         public float damping = 1800f;
 
-        [Header("Wheel")]
+        [Header("Koleso")]
         public float radius = 0.33f;
         public float mass = 12f;
 
-        [Header("Friction")]
+        [Header("Trenie")]
         public float slipPeak = 0.12f;
         public float lateralGrip = 1.0f;
 
@@ -38,31 +39,30 @@ public class CarPhysics : MonoBehaviour
         [HideInInspector] public bool isGrounded = false;
         [HideInInspector] public float normalForce = 0f;
 
-        // FIX (perf): cache raycast results so ProcessWheel, ApplyLateralFriction
-        // and UpdateWheelVisuals all share one raycast per wheel per frame
         [HideInInspector] public RaycastHit cachedHit;
         [HideInInspector] public bool hitValid = false;
         [HideInInspector] public float cachedSpringLen = 0f;
     }
 
-    [Header("Wheels")]
+    [Header("Kolesá")]
     public WheelData[] wheels = new WheelData[4];
 
-    [Header("Body")]
+    [Header("Karoséria")]
     public float carMass = 420f;
     public float wheelbase = 2.5f;
     public float trackWidth = 1.55f;
 
-    [Header("Engine")]
-    public float maxTorque = 620f;
+    [Header("Motor")]
+    public float maxTorque = 120f;
     public float peakTorqueRPM = 5500f;
     public float idleRPM = 850f;
     public float maxRPM = 9000f;
     public float engineInertia = 0.25f;
-    [Range(0.05f, 2f)]
-    public float enginePowerScale = 1.2f;
 
-    [Header("Gearbox")]
+    [Range(0.05f, 2f)]
+    public float enginePowerScale = 0.11f;
+
+    [Header("Prevodovka")]
     public float[] gearRatios = { 0f, 3.8f, 2.5f, 1.6f, 1.1f, 0.80f };
     public float finalDrive = 3.8f;
     public float shiftUpRPM = 5500f;
@@ -70,43 +70,45 @@ public class CarPhysics : MonoBehaviour
     public float shiftDelay = 0.20f;
     public int currentGear = 1;
 
-    [Header("Braking")]
+    [Header("Brzdenie")]
     public float brakeTorque = 2800f;
     public float handbrakeTorque = 4000f;
 
-    [Header("Steering")]
+    [Header("Riadenie")]
     public float steerInSpeed = 5f;
     public float steerOutSpeed = 9f;
     public AnimationCurve steerVsSpeed = AnimationCurve.EaseInOut(0f, 1f, 35f, 0.22f);
     public float yawAssistTorque = 32f;
     public float yawDamping = 12f;
 
-    [Header("Lateral Grip")]
+    [Header("Bočné trenie")]
     [Range(0f, 1f)]
-    public float sideFriction = 0.30f;
-    public float rearGripBoost = 1.10f;
-    public float lowSpeedGripReduction = 0.75f;
+    public float sideFriction = 0.72f;
+    public float rearGripBoost = 1.05f;
+    public float lowSpeedGripReduction = 1.00f;
     public float lowSpeedThreshold = 4f;
-    public float handbrakeGripMultiplier = 0.20f;
+    public float handbrakeGripMultiplier = 0.35f;
 
-    [Header("Spin Grip Reduction")]
+    [Header("Zníženie gripu pri šmyku")]
     public float spinYawThreshold = 1.2f;
     public float spinYawMax = 3.5f;
-    public float spinGripMin = 0.25f;
+    public float spinGripMin = 0.60f;
 
-    [Header("AWD Torque Split")]
+    [Header("Rozdelenie sily pri AWD")]
     [Range(0f, 1f)]
     public float rearTorqueBias = 0.50f;
 
-    [Header("Limits")]
-    public float maxSpeed = 40f;
-    public float extraLinearDrag = 0.20f;
+    [Header("Limity")]
+    [Tooltip("Max speed in km/h. 80 = ~22.2 m/s, 85 = ~23.6 m/s")]
+    public float maxSpeedKmh = 83f;   // Tu nastavíš maximálnu rýchlosť v km/h
+    [HideInInspector] public float maxSpeed = 0f;  // automaticky vypočítané z maxSpeedKmh
+    public float extraLinearDrag = 0.05f;
 
-    [Header("Drift Drag")]
-    public float driftDrag = 3.5f;
+    [Header("Drift drag")]
+    public float driftDrag = 6.0f;
     public float driftDragMinSpd = 2.0f;
 
-    [Header("Engine Startup")]
+    [Header("Štart motora")]
     public float startupDuration = 0.4f;
 
     [HideInInspector] public float inputSteer;
@@ -125,29 +127,32 @@ public class CarPhysics : MonoBehaviour
     private float shiftCooldown = 0f;
     private int prevGearDir = 1;
     private float actualAccel = 0f;
-    private float minDirSpeed = 0.5f;
-
-    // ─────────────────────────────────────────────────────
-    //  LIFECYCLE
-    // ─────────────────────────────────────────────────────
 
     void Start()
     {
+        // Získame Rigidbody komponent, prípadne ho pridáme
         rb = GetComponent<Rigidbody>();
         if (!rb) rb = gameObject.AddComponent<Rigidbody>();
 
+        // Nastavenie fyziky auta
         rb.mass = carMass;
-        rb.drag = 0.12f + extraLinearDrag;
-        rb.angularDrag = 3.0f;
-        rb.centerOfMass = new Vector3(0f, -0.42f, 0.55f);
+        rb.drag = 0.10f + extraLinearDrag;
+        rb.angularDrag = 4.5f;
+        rb.centerOfMass = new Vector3(0f, -0.55f, 0.05f);
+        rb.interpolation = RigidbodyInterpolation.Interpolate;
 
+        // Nastavíme oneskorenie štartu motora
         startupTimer = startupDuration;
 
-        float[] defaultGrip = { 0.95f, 0.95f, 1.05f, 1.05f };
+        // Predvolené gripy pre kolesá, ak nie sú nastavené
+        float[] defaultGrip = { 1.0f, 1.0f, 0.95f, 0.95f };
         for (int i = 0; i < wheels.Length; i++)
+        {
             if (wheels[i].lateralGrip == 0f)
-                wheels[i].lateralGrip = defaultGrip[i];
+                wheels[i].lateralGrip = defaultGrip[Mathf.Clamp(i, 0, defaultGrip.Length - 1)];
+        }
 
+        // Vytvoríme vizuály kolies a nastavíme počiatočné hodnoty
         for (int i = 0; i < wheels.Length; i++)
         {
             var w = wheels[i];
@@ -161,33 +166,39 @@ public class CarPhysics : MonoBehaviour
                 go.transform.localRotation = Quaternion.identity;
                 w.wheelVisual = go.transform;
             }
-            else Debug.LogWarning($"CarPhysics: wheel [{i}] has no prefab assigned.");
+            else
+            {
+                Debug.LogWarning($"CarPhysics: koleso [{i}] nema priradeny prefab.");
+            }
         }
     }
 
     void Update()
     {
+        // Načítame input od hráča
         inputSteer = Input.GetAxis("Horizontal");
         inputAccel = Input.GetAxis("Vertical");
         inputHandbrake = Input.GetButton("Jump");
         inputBrake = Input.GetKey(KeyCode.Space) && !inputHandbrake;
 
-        float steerSpeed = Mathf.Abs(inputSteer) > Mathf.Abs(steerSmoothed)
-                           ? steerInSpeed : steerOutSpeed;
+        // Vyhladenie volantu, aby sa neotáčal príliš náhle
+        float steerSpeed = Mathf.Abs(inputSteer) > Mathf.Abs(steerSmoothed) ? steerInSpeed : steerOutSpeed;
         steerSmoothed = Mathf.MoveTowards(steerSmoothed, inputSteer, steerSpeed * Time.deltaTime);
 
+        // Riadenie štartu motora a vizuálov kolies
         HandleStartup();
         UpdateWheelVisuals();
     }
 
     void FixedUpdate()
     {
-        // FIX (perf): run one raycast per wheel up front; store results on WheelData
-        // so ProcessWheel, ApplyLateralFriction, and UpdateWheelVisuals all reuse them
-        CacheWheelRaycasts();
+        // Prevod km/h na m/s pre fyziku
+        maxSpeed = maxSpeedKmh / 3.6f;
 
+        CacheWheelRaycasts();
         HandleGears();
 
+        // Spracujeme všetky kolesá
         for (int i = 0; i < wheels.Length; i++)
             ProcessWheel(i);
 
@@ -195,41 +206,47 @@ public class CarPhysics : MonoBehaviour
         ApplyLateralFriction();
         ApplyDriftDrag();
 
+        // Obmedzíme maximálnu rýchlosť auta
         rb.velocity = Vector3.ClampMagnitude(rb.velocity, maxSpeed);
 
+        // Aktualizácia RPM motora podľa rýchlosti kolies
         UpdateRPM();
     }
 
-    // ─────────────────────────────────────────────────────
-    //  RAYCAST CACHE
-    // ─────────────────────────────────────────────────────
-
-    // FIX (perf): single raycast per wheel per FixedUpdate frame, shared across all methods
     void CacheWheelRaycasts()
     {
+        // Ignorujeme kolízie s vrstvou Car
         int mask = ~LayerMask.GetMask("Car");
+
         for (int i = 0; i < wheels.Length; i++)
         {
             var w = wheels[i];
             Vector3 worldPos = transform.TransformPoint(w.localPosition);
             float rayLen = w.restLength + w.travelDown + w.radius;
 
+            // Raycast smerom nadol na zistenie kontaktu s terénom
             w.hitValid = Physics.Raycast(worldPos, -transform.up, out w.cachedHit, rayLen, mask);
 
             if (w.hitValid)
+            {
+                // Vypočítame dĺžku pružiny podľa vzdialenosti od povrchu
                 w.cachedSpringLen = Mathf.Clamp(
                     w.cachedHit.distance - w.radius,
                     w.restLength - w.travelUp,
-                    w.restLength + w.travelDown);
+                    w.restLength + w.travelDown
+                );
+            }
+            else
+            {
+                // Keď koleso nič netrafí, použijeme maximálny zdvih
+                w.cachedSpringLen = w.restLength + w.travelDown;
+            }
         }
     }
 
-    // ─────────────────────────────────────────────────────
-    //  STARTUP & GEARS
-    // ─────────────────────────────────────────────────────
-
     void HandleStartup()
     {
+        // Odpočítavame čas štartu motora
         if (engineStarted) return;
         startupTimer -= Time.deltaTime;
         if (startupTimer <= 0f) engineStarted = true;
@@ -237,32 +254,19 @@ public class CarPhysics : MonoBehaviour
 
     void HandleGears()
     {
+        // Cooldown medzi preradeniami
         if (shiftCooldown > 0f) shiftCooldown -= Time.fixedDeltaTime;
 
+        // Určíme smer plynu
         int desiredDir = inputAccel > 0.1f ? 1 : inputAccel < -0.1f ? -1 : 0;
 
-        // FIX (bug): track whether this frame is a blocked direction change so the
-        // final prevGearDir update at the bottom cannot immediately undo the block.
-        // Previously: block ran, then last line set prevGearDir = desiredDir, so on
-        // the very next frame desiredDir == prevGearDir and actualAccel got set to
-        // inputAccel — bypassing the direction-change protection entirely.
-        bool directionChangeBlocked = false;
+        // Bez oneskorenia pri zmene smeru
+        actualAccel = desiredDir != 0 ? inputAccel : 0f;
 
-        if (desiredDir != 0 && desiredDir != prevGearDir && !isShifting)
-        {
-            directionChangeBlocked = true;
-            if (rb.velocity.magnitude < minDirSpeed)
-            {
-                isShifting = true;
-                shiftTimer = 0f;
-            }
-            actualAccel = 0f;
-        }
-        else if (!isShifting && (desiredDir == prevGearDir || desiredDir == 0))
-        {
-            actualAccel = desiredDir != 0 ? inputAccel : 0f;
-        }
+        if (desiredDir != 0)
+            prevGearDir = desiredDir;
 
+        // Ak práve prebieha radenie, riešime časovanie
         if (isShifting)
         {
             shiftTimer += Time.fixedDeltaTime;
@@ -277,9 +281,6 @@ public class CarPhysics : MonoBehaviour
                 isShifting = false;
                 shiftThrottle = 1f;
                 shiftCooldown = shiftDelay * 1.5f;
-                prevGearDir = desiredDir != 0 ? desiredDir : prevGearDir;
-                actualAccel = desiredDir != 0 ? inputAccel : 0f;
-                directionChangeBlocked = false;
             }
         }
         else
@@ -287,14 +288,11 @@ public class CarPhysics : MonoBehaviour
             shiftThrottle = 1f;
         }
 
-        // FIX (bug): only update prevGearDir if this frame was NOT a blocked direction change
-        if (desiredDir != 0 && !isShifting && !directionChangeBlocked)
-            prevGearDir = desiredDir;
-
         if (!engineStarted) return;
 
         currentGear = Mathf.Clamp(currentGear, 1, gearRatios.Length - 1);
 
+        // Automatické radenie
         if (!isShifting && shiftCooldown <= 0f)
         {
             if (Mathf.Abs(actualAccel) > 0.05f &&
@@ -316,135 +314,159 @@ public class CarPhysics : MonoBehaviour
         }
     }
 
-    // ─────────────────────────────────────────────────────
-    //  PER-WHEEL RAYCAST PHYSICS
-    // ─────────────────────────────────────────────────────
-
     void ProcessWheel(int i)
     {
         var w = wheels[i];
         bool isRear = (i == 2 || i == 3);
+
+        // Reset stavu kolesa na začiatku spracovania
         w.isGrounded = false;
         w.normalForce = 0f;
 
-        // FIX (perf): use cached raycast result instead of firing a new one
+        // Ak raycast nič netrafil, koleso nie je na zemi
         if (!w.hitValid) return;
 
         w.isGrounded = true;
 
-        // ── Suspension ──────────────────────────────────
+        // Výpočet pruženia
         float springLength = w.cachedSpringLen;
         float springVel = (springLength - w.prevSpringLength) / Time.fixedDeltaTime;
         w.prevSpringLength = springLength;
 
-        float suspForce = (w.stiffness * (w.restLength - springLength))
-                          - (w.damping * springVel);
+        float suspForce = (w.stiffness * (w.restLength - springLength)) - (w.damping * springVel);
         w.normalForce = Mathf.Max(0f, suspForce);
 
-        rb.AddForceAtPosition(transform.up * suspForce, w.cachedHit.point);
+        // Aplikácia sily odpruženia na auto
+        rb.AddForceAtPosition(transform.up * suspForce, w.cachedHit.point, ForceMode.Force);
 
-        // ── Longitudinal drive ───────────────────────────
         Vector3 wheelVel = rb.GetPointVelocity(w.cachedHit.point);
         float forwardSpeed = Vector3.Dot(wheelVel, transform.forward);
-        float wheelSurfSpd = w.angularVelocity * w.radius;
 
         float staticWheelLoad = (carMass * 9.81f) / wheels.Length;
-        float forceLimit = Mathf.Max(staticWheelLoad, w.normalForce);
+        float forceLimit = Mathf.Max(staticWheelLoad * 1.35f, w.normalForce * 1.35f);
 
+        // Ak je koleso poháňané a hráč dáva plyn
         if (engineStarted && IsWheelDriven(i) && Mathf.Abs(actualAccel) > 0.01f)
         {
-            float eTorque = GetEngineTorque(engineRPM) * actualAccel
-                            * gearRatios[currentGear] * finalDrive * shiftThrottle;
+            // Skrti plyn, keď sa blížime k maxSpeed
+            float speedRatio = rb.velocity.magnitude / Mathf.Max(maxSpeed, 0.1f);
+            float throttleCut = Mathf.Clamp01(1f - Mathf.Pow(speedRatio, 3f));
 
+            float eTorque = GetEngineTorque(engineRPM)
+                * actualAccel
+                * gearRatios[currentGear]
+                * finalDrive
+                * shiftThrottle
+                * throttleCut;
+
+            // AWD rozdelenie sily medzi predok a zadok
             if (driveType == DriveType.AWD)
                 eTorque *= isRear ? rearTorqueBias * 2f : (1f - rearTorqueBias) * 2f;
 
             float driveForce = (eTorque / Mathf.Max(w.radius, 0.001f)) * enginePowerScale;
             driveForce = Mathf.Clamp(driveForce, -forceLimit, forceLimit);
 
-            rb.AddForceAtPosition(transform.forward * driveForce, w.cachedHit.point);
+            rb.AddForceAtPosition(transform.forward * driveForce, w.cachedHit.point, ForceMode.Force);
 
-            float traction = ComputeLongTraction(wheelSurfSpd, forwardSpeed, w.slipPeak);
-            float torqueFeedback = eTorque * (1f - Mathf.Abs(traction));
-            w.angularVelocity += (torqueFeedback / w.mass) * Time.fixedDeltaTime;
+            float targetAngularVel = forwardSpeed / Mathf.Max(w.radius, 0.001f);
+            w.angularVelocity = Mathf.Lerp(w.angularVelocity, targetAngularVel, Time.fixedDeltaTime * 12f);
+
+            float torqueFeedback = eTorque * 0.02f;
+            w.angularVelocity += (torqueFeedback / Mathf.Max(w.mass, 0.1f)) * Time.fixedDeltaTime;
         }
         else
         {
-            float engineBrake = Mathf.Lerp(30f, 80f,
-                Mathf.InverseLerp(1, gearRatios.Length - 1, currentGear));
-            w.angularVelocity = Mathf.MoveTowards(
-                w.angularVelocity, 0f, engineBrake * Time.fixedDeltaTime);
+            // Keď auto neťahá motor, kolesá sa vracajú podľa rýchlosti
+            float targetAngularVel = forwardSpeed / Mathf.Max(w.radius, 0.001f);
+            w.angularVelocity = Mathf.Lerp(w.angularVelocity, targetAngularVel, Time.fixedDeltaTime * 10f);
+
+            // Motorové brzdenie
+            float engineBrake = Mathf.Lerp(40f, 100f, Mathf.InverseLerp(1, gearRatios.Length - 1, currentGear));
+            w.angularVelocity = Mathf.MoveTowards(w.angularVelocity, 0f, engineBrake * Time.fixedDeltaTime);
         }
 
+        // Bežné brzdenie
         if (inputBrake)
         {
-            float bf = Mathf.Min(brakeTorque,
-                Mathf.Abs(w.angularVelocity) * w.mass / Time.fixedDeltaTime);
+            float brakeForce = Mathf.Min(brakeTorque, Mathf.Abs(forwardSpeed) * 150f + brakeTorque * 0.5f);
             rb.AddForceAtPosition(
-                -transform.forward * Mathf.Sign(forwardSpeed) * bf * enginePowerScale,
-                w.cachedHit.point);
-            w.angularVelocity = Mathf.MoveTowards(w.angularVelocity, 0f,
-                (brakeTorque / w.mass) * Time.fixedDeltaTime);
+                -transform.forward * Mathf.Sign(forwardSpeed) * brakeForce,
+                w.cachedHit.point,
+                ForceMode.Force
+            );
+
+            w.angularVelocity = Mathf.MoveTowards(
+                w.angularVelocity, 0f,
+                (brakeTorque / Mathf.Max(w.mass, 0.1f)) * Time.fixedDeltaTime
+            );
         }
 
+        // Ručná brzda na zadných kolesách
         if (inputHandbrake && isRear)
         {
             rb.AddForceAtPosition(
-                -transform.forward * Mathf.Sign(forwardSpeed) * handbrakeTorque * enginePowerScale,
-                w.cachedHit.point);
-            w.angularVelocity = Mathf.MoveTowards(w.angularVelocity, 0f,
-                (handbrakeTorque / w.mass) * Time.fixedDeltaTime);
+                -transform.forward * Mathf.Sign(forwardSpeed) * handbrakeTorque,
+                w.cachedHit.point,
+                ForceMode.Force
+            );
+
+            w.angularVelocity = Mathf.MoveTowards(
+                w.angularVelocity, 0f,
+                (handbrakeTorque / Mathf.Max(w.mass, 0.1f)) * Time.fixedDeltaTime
+            );
         }
 
+        // Limit rýchlosti otáčania kolesa
         w.angularVelocity = Mathf.Clamp(w.angularVelocity, -300f, 300f);
     }
 
-    // ─────────────────────────────────────────────────────
-    //  STEERING & LATERAL FORCES
-    // ─────────────────────────────────────────────────────
-
     void ApplyArcadeSteering()
     {
+        // Pomoc pri zatáčaní podľa rýchlosti
         float speed = rb.velocity.magnitude;
         float factor = steerVsSpeed.Evaluate(speed);
         float dir = Mathf.Sign(Vector3.Dot(rb.velocity, transform.forward));
         if (Mathf.Abs(dir) < 0.01f) dir = 1f;
 
         rb.AddTorque(
-            Vector3.up * (steerSmoothed * factor * yawAssistTorque * dir),
-            ForceMode.Acceleration);
+            Vector3.up * (steerSmoothed * factor * yawAssistTorque * 0.45f * dir),
+            ForceMode.Acceleration
+        );
 
+        // Tlmenie rotácie okolo osi Y
         float yawRate = Vector3.Dot(rb.angularVelocity, Vector3.up);
-        rb.AddTorque(Vector3.up * (-yawRate * yawDamping), ForceMode.Acceleration);
+        rb.AddTorque(Vector3.up * (-yawRate * yawDamping * 1.35f), ForceMode.Acceleration);
     }
 
     void ApplyLateralFriction()
     {
-        Vector3 v = rb.velocity;
-        Vector3 right = transform.right;
-        float speed = v.magnitude;
-        float sideSpeed = Vector3.Dot(v, right);
-
-        float yawRate = Mathf.Abs(Vector3.Dot(rb.angularVelocity, Vector3.up));
-        float spinFactor = Mathf.InverseLerp(spinYawThreshold, spinYawMax, yawRate);
-        float spinGripMult = Mathf.Lerp(1f, spinGripMin, spinFactor);
-
-        // FIX (bug): divide correction by grounded wheel count, not total wheel count.
-        // When rear wheels are airborne the old code under-applied lateral friction by
-        // up to 50%, causing unexpected sideways slip over bumps.
         int groundedCount = 0;
-        foreach (var w in wheels) if (w.isGrounded) groundedCount++;
+        foreach (var wheel in wheels)
+            if (wheel.isGrounded) groundedCount++;
+
         if (groundedCount == 0) return;
 
+        // Potlačenie bočného šmyku každého kolesa
         for (int i = 0; i < wheels.Length; i++)
         {
             var w = wheels[i];
             bool isFront = (i == 0 || i == 1);
             bool isRear = (i == 2 || i == 3);
 
-            if (!w.isGrounded) continue;
+            if (!w.isGrounded || !w.hitValid) continue;
 
+            Vector3 hitPoint = w.cachedHit.point;
+            Vector3 wheelVel = rb.GetPointVelocity(hitPoint);
+
+            float steerAngle = isFront ? w.maxSteerAngle * steerSmoothed : 0f;
+            Quaternion steerRot = Quaternion.AngleAxis(steerAngle, transform.up);
+
+            Vector3 wheelRight = steerRot * transform.right;
+            float sideVel = Vector3.Dot(wheelVel, wheelRight);
+
+            float speed = rb.velocity.magnitude;
             float grip = sideFriction * w.lateralGrip;
+
             if (isRear) grip *= rearGripBoost;
 
             if (speed < lowSpeedThreshold)
@@ -453,29 +475,27 @@ public class CarPhysics : MonoBehaviour
             if (inputHandbrake && isRear)
                 grip *= handbrakeGripMultiplier;
 
-            if (isFront)
-            {
-                float s01 = Mathf.Clamp01(Mathf.Abs(steerSmoothed));
-                grip *= Mathf.Lerp(1f, 0.55f, s01);
-            }
-
-            grip *= Mathf.Lerp(1f, 0.6f, Mathf.InverseLerp(8f, 35f, speed));
+            float yawRate = Mathf.Abs(Vector3.Dot(rb.angularVelocity, Vector3.up));
+            float spinFactor = Mathf.InverseLerp(spinYawThreshold, spinYawMax, yawRate);
+            float spinGripMult = Mathf.Lerp(1f, spinGripMin, spinFactor);
             if (isRear) grip *= spinGripMult;
 
-            float desired = Mathf.Lerp(sideSpeed, 0f, grip);
-            float delta = (desired - sideSpeed) / groundedCount; // FIX: use groundedCount
+            if (isFront)
+                grip *= Mathf.Lerp(1.25f, 1.05f, Mathf.InverseLerp(0f, 30f, speed));
 
-            // FIX (perf): reuse cached hit point instead of firing another raycast
-            if (w.hitValid)
-                rb.AddForceAtPosition(right * (delta / Time.fixedDeltaTime),
-                                      w.cachedHit.point, ForceMode.Acceleration);
-            else
-                rb.AddForce(right * (delta / Time.fixedDeltaTime), ForceMode.Acceleration);
+            float deltaSideVel = -sideVel;
+            float accelNeeded = deltaSideVel / Time.fixedDeltaTime;
+
+            float maxAccel = Mathf.Max(20f, grip * 72f);
+            accelNeeded = Mathf.Clamp(accelNeeded, -maxAccel, maxAccel);
+
+            rb.AddForceAtPosition(wheelRight * accelNeeded, hitPoint, ForceMode.Acceleration);
         }
     }
 
     void ApplyDriftDrag()
     {
+        // Dodatočný odpor pri driftovaní
         Vector3 v = rb.velocity;
         float spd = v.magnitude;
         if (spd < driftDragMinSpd) return;
@@ -487,12 +507,9 @@ public class CarPhysics : MonoBehaviour
         rb.AddForce(-v.normalized * driftDrag * slip01, ForceMode.Acceleration);
     }
 
-    // ─────────────────────────────────────────────────────
-    //  WHEEL VISUALS
-    // ─────────────────────────────────────────────────────
-
     void UpdateWheelVisuals()
     {
+        // Aktualizácia vizuálnej polohy a rotácie kolies
         for (int i = 0; i < wheels.Length; i++)
         {
             var w = wheels[i];
@@ -504,95 +521,98 @@ public class CarPhysics : MonoBehaviour
             w.spinAngle %= 360f;
 
             float steerAngle = isFront ? w.maxSteerAngle * steerSmoothed : 0f;
-
-            // FIX (perf): reuse cachedSpringLen from FixedUpdate where available.
-            // Update() runs after FixedUpdate so the cached value is current.
-            float springLen = w.hitValid ? w.cachedSpringLen : w.restLength;
+            float springLen = w.hitValid ? w.cachedSpringLen : w.restLength + w.travelDown;
 
             Vector3 targetLocalPos = w.localPosition;
             targetLocalPos.y -= springLen;
 
             w.wheelVisual.localPosition = Vector3.Lerp(
-                w.wheelVisual.localPosition, targetLocalPos, Time.deltaTime * 25f);
+                w.wheelVisual.localPosition,
+                targetLocalPos,
+                Time.deltaTime * 25f
+            );
 
             w.wheelVisual.localRotation = Quaternion.Euler(w.spinAngle, steerAngle, 0f);
         }
     }
 
-    // ─────────────────────────────────────────────────────
-    //  HELPERS
-    // ─────────────────────────────────────────────────────
-
     float GetEngineTorque(float rpm)
     {
+        // Krivka výkonu motora podľa RPM
         float x = rpm / peakTorqueRPM;
         float f = Mathf.Exp(-Mathf.Pow((x - 1f) * 1.2f, 2f));
         return maxTorque * Mathf.Max(0.4f, f);
     }
 
-    float ComputeLongTraction(float wheelSpd, float surfaceSpd, float slipPeak)
-    {
-        if (Mathf.Abs(surfaceSpd) < 0.5f) return 1f;
-        float slip = (wheelSpd - surfaceSpd) / Mathf.Abs(surfaceSpd);
-        float normalized = slip / slipPeak;
-        return Mathf.Clamp(normalized / Mathf.Sqrt(1f + normalized * normalized), -1f, 1f);
-    }
-
     void UpdateRPM()
     {
-        if (!engineStarted) { engineRPM = idleRPM; return; }
+        // Keď motor ešte nebeží, držíme idle RPM
+        if (!engineStarted)
+        {
+            engineRPM = idleRPM;
+            return;
+        }
 
         float avgWheelSpd = GetAverageDrivenWheelSpeed();
 
-        // FIX (bug): was hardcoded to wheels[0].radius which is wrong for RWD/FWD
-        // where index 0 may be an undriven wheel with a different radius.
         float drivenRadius = wheels[0].radius;
         for (int i = 0; i < wheels.Length; i++)
-            if (IsWheelDriven(i)) { drivenRadius = wheels[i].radius; break; }
-
-        float wheelRPM = (avgWheelSpd / Mathf.Max(drivenRadius, 0.001f))
-                         * gearRatios[currentGear] * finalDrive * 9.55f;
-
-        float effectiveThrottle = Mathf.Abs(actualAccel) * shiftThrottle;
-        float targetRPM;
-
-        if (effectiveThrottle > 0.05f)
         {
-            float speedRPM = Mathf.Lerp(idleRPM, maxRPM,
-                             Mathf.Clamp01(rb.velocity.magnitude / maxSpeed))
-                             * gearRatios[currentGear] / gearRatios[1];
-            targetRPM = Mathf.Max(wheelRPM, speedRPM * 0.5f, idleRPM);
-        }
-        else
-        {
-            targetRPM = Mathf.Max(wheelRPM, idleRPM);
+            if (IsWheelDriven(i))
+            {
+                drivenRadius = wheels[i].radius;
+                break;
+            }
         }
 
-        engineRPM = Mathf.Lerp(engineRPM, targetRPM,
-                    Time.fixedDeltaTime * (1f / engineInertia));
+        float wheelRPM = (avgWheelSpd / Mathf.Max(drivenRadius, 0.001f)) * (60f / (2f * Mathf.PI));
+        float rawRPM = wheelRPM * gearRatios[currentGear] * finalDrive;
+
+        float targetRPM = Mathf.Clamp(rawRPM, idleRPM, maxRPM);
+
+        if (Mathf.Abs(actualAccel) > 0.01f)
+            targetRPM = Mathf.Max(targetRPM, idleRPM + (maxRPM - idleRPM) * Mathf.Abs(actualAccel) * 0.15f);
+
+        engineRPM = Mathf.Lerp(engineRPM, targetRPM, Time.fixedDeltaTime / engineInertia);
         engineRPM = Mathf.Clamp(engineRPM, idleRPM, maxRPM);
     }
 
-    bool IsWheelDriven(int i) =>
-        driveType == DriveType.AWD ||
-        (driveType == DriveType.FWD && (i == 0 || i == 1)) ||
-        (driveType == DriveType.RWD && (i == 2 || i == 3));
-
     float GetAverageDrivenWheelSpeed()
     {
-        float sum = 0f; int count = 0;
+        // Priemerná rýchlosť všetkých poháňaných kolies
+        float total = 0f;
+        int count = 0;
         for (int i = 0; i < wheels.Length; i++)
-            if (IsWheelDriven(i)) { sum += wheels[i].angularVelocity; count++; }
-        return count > 0 ? sum / count : 0f;
+        {
+            if (IsWheelDriven(i))
+            {
+                total += Mathf.Abs(wheels[i].angularVelocity) * wheels[i].radius;
+                count++;
+            }
+        }
+        return count > 0 ? total / count : 0f;
     }
 
-    // ─────────────────────────────────────────────────────
-    //  PUBLIC ACCESSORS
-    // ─────────────────────────────────────────────────────
+    bool IsWheelDriven(int i)
+    {
+        // Určí, ktoré kolesá sú poháňané podľa typu pohonu
+        switch (driveType)
+        {
+            case DriveType.FWD: return i == 0 || i == 1;
+            case DriveType.RWD: return i == 2 || i == 3;
+            case DriveType.AWD: return true;
+            default: return false;
+        }
+    }
 
-    public float GetRPM() => engineRPM;
+    // Vracia rýchlosť auta v km/h
+    public float GetSpeedKmh()
+    {
+        return rb != null ? rb.velocity.magnitude * 3.6f : 0f;
+    }
+
+    // Verejné metódy pre CarEngineAudio
     public bool IsEngineStarted() => engineStarted;
     public bool IsShifting() => isShifting;
-    public float GetShiftProgress() => isShifting ? shiftTimer / shiftDelay : 1f;
-    public float GetSteerSmoothed() => steerSmoothed;
+    public float GetRPM() => engineRPM;
 }

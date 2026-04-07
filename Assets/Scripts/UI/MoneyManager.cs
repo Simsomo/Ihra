@@ -4,6 +4,7 @@ using TMPro;
 
 public class MoneyManager : MonoBehaviour
 {
+    // Singleton inštancia, aby sa k MoneyManageru dalo dosta globálne
     public static MoneyManager Instance { get; private set; }
 
     [Header("Save")]
@@ -17,6 +18,7 @@ public class MoneyManager : MonoBehaviour
     [Serializable]
     private class SaveData
     {
+        // Dáta, ktoré sa budú uklada do PlayerPrefs cez JSON
         public float money;
         public int speedLevel = 1;
         public int gripLevel = 1;
@@ -25,7 +27,10 @@ public class MoneyManager : MonoBehaviour
         public int frequencyLevel = 1;
     }
 
+    // Aktuálny zostatok hráèa
     public float Balance { get; private set; }
+
+    // Upgrady / levely
     public int SpeedLevel { get; private set; } = 1;
     public int GripLevel { get; private set; } = 1;
     public int DeliveryLevel { get; private set; } = 1;
@@ -33,7 +38,7 @@ public class MoneyManager : MonoBehaviour
     public int FrequencyLevel { get; private set; } = 1;
 
 #if UNITY_EDITOR
-    [Header("Debug / Cheats")]
+    [Header("Debug / Cheaty")]
     [SerializeField] private bool giveDebugMoneyOnStart = false;
     [SerializeField] private float debugMoneyOnStartAmount = 0f;
     [SerializeField] private float debugKeyAmount = 1000f;
@@ -42,6 +47,8 @@ public class MoneyManager : MonoBehaviour
 
     void Awake()
     {
+        // Singleton ochrana:
+        // ak u existuje iná inštancia, túto znièíme
         if (Instance != null && Instance != this)
         {
             Destroy(gameObject);
@@ -49,21 +56,27 @@ public class MoneyManager : MonoBehaviour
         }
 
         Instance = this;
+
+        // Tento objekt sa neznièí pri naèítaní ïalšej scény
         DontDestroyOnLoad(gameObject);
 
+        // Naèítame uloené dáta
         Load();
 
 #if UNITY_EDITOR
+        // Volite¾nı cheat: pridá peniaze pri štarte hry v editore
         if (giveDebugMoneyOnStart && debugMoneyOnStartAmount > 0f)
             AddMoney(debugMoneyOnStartAmount);
 #endif
 
+        // Aktualizujeme UI text
         RefreshUI();
     }
 
 #if UNITY_EDITOR
     void Update()
     {
+        // Debug klávesa na pridanie peòazí poèas testovania
         if (Input.GetKeyDown(debugMoneyKey) && debugKeyAmount > 0f)
         {
             AddMoney(debugKeyAmount);
@@ -74,21 +87,35 @@ public class MoneyManager : MonoBehaviour
 
     public void AddMoney(float amount)
     {
+        // Zaokrúhlime na 2 desatinné miesta
         amount = Round2(amount);
+
+        // Záporné alebo nulové hodnoty ignorujeme
         if (amount <= 0f) return;
 
+        // Pridáme peniaze do balance
         Balance = Round2(Balance + amount);
+
+        // Uloíme a obnovíme UI
         Save();
         RefreshUI();
     }
 
     public bool SpendMoney(float amount)
     {
+        // Zaokrúhlenie na 2 desatinné miesta
         amount = Round2(amount);
+
+        // Ak je suma 0 alebo menej, niè netreba míòa
         if (amount <= 0f) return true;
+
+        // Ak hráè nemá dos peòazí, vrátime false
         if (Balance < amount) return false;
 
+        // Odpoèítame peniaze
         Balance = Round2(Balance - amount);
+
+        // Uloíme a obnovíme UI
         Save();
         RefreshUI();
         return true;
@@ -96,42 +123,51 @@ public class MoneyManager : MonoBehaviour
 
     public void SetSpeedLevel(int level)
     {
+        // Speed level môe by len od 1 do 3
         SpeedLevel = Mathf.Clamp(level, 1, 3);
         Save();
     }
 
     public void SetGripLevel(int level)
     {
+        // Grip level môe by len od 1 do 3
         GripLevel = Mathf.Clamp(level, 1, 3);
         Save();
     }
 
     public void SetDeliveryLevel(int level)
     {
+        // Delivery level môe by len od 1 do 3
         DeliveryLevel = Mathf.Clamp(level, 1, 3);
         Save();
     }
 
     public void SetBonusLevel(int level)
     {
+        // Bonus level môe by len od 1 do 7
         BonusLevel = Mathf.Clamp(level, 1, 7);
         Save();
     }
 
     public void SetFrequencyLevel(int level)
     {
+        // Frequency level môe by len od 1 do 7
         FrequencyLevel = Mathf.Clamp(level, 1, 7);
         Save();
     }
 
     public void RefreshUI()
     {
+        // Ak nie je priradenı UI text, niè nerobíme
         if (!moneyText) return;
+
+        // Zobrazíme aktuálny zostatok s 2 desatinnımi miestami
         moneyText.text = Balance.ToString("0.00") + suffix;
     }
 
     private void Save()
     {
+        // Vytvoríme save objekt s aktuálnymi dátami
         SaveData data = new SaveData
         {
             money = Balance,
@@ -142,13 +178,17 @@ public class MoneyManager : MonoBehaviour
             frequencyLevel = FrequencyLevel
         };
 
+        // Prevedieme save dáta do JSON stringu
         string json = JsonUtility.ToJson(data);
+
+        // Uloíme JSON do PlayerPrefs pod danım save key
         PlayerPrefs.SetString(saveKey, json);
         PlayerPrefs.Save();
     }
 
     private void Load()
     {
+        // Ak save ešte neexistuje, nastavíme default hodnoty
         if (!PlayerPrefs.HasKey(saveKey))
         {
             Balance = 0f;
@@ -165,7 +205,9 @@ public class MoneyManager : MonoBehaviour
 
         try
         {
+            // Pokúsime sa naèíta JSON save
             SaveData data = JsonUtility.FromJson<SaveData>(json);
+
             Balance = Round2(data.money);
             SpeedLevel = Mathf.Clamp(data.speedLevel, 1, 3);
             GripLevel = Mathf.Clamp(data.gripLevel, 1, 3);
@@ -175,6 +217,8 @@ public class MoneyManager : MonoBehaviour
         }
         catch
         {
+            // Fallback pre starı save formát,
+            // kde mohla by uloená len float hodnota
             Balance = PlayerPrefs.GetFloat(saveKey, 0f);
             SpeedLevel = 1;
             GripLevel = 1;
@@ -187,6 +231,7 @@ public class MoneyManager : MonoBehaviour
 
     private static float Round2(float v)
     {
+        // Zaokrúhlenie na 2 desatinné miesta
         return (float)Math.Round(v, 2, MidpointRounding.AwayFromZero);
     }
 }
